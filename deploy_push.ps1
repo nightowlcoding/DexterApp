@@ -30,7 +30,13 @@ if ($status) {
 }
 
 # Confirm remote exists
-$remote = git remote get-url origin 2>$null
+$remote = ""
+try {
+    $remote = (git remote get-url origin 2>$null).Trim()
+} catch {
+    $remote = ""
+}
+
 if (-not $remote) {
     Write-Host "No remote named 'origin' configured." -ForegroundColor Yellow
     Write-Host "Add one with:" -ForegroundColor Yellow

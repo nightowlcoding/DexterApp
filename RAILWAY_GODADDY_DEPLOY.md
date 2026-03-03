@@ -12,6 +12,12 @@ Run preflight first:
 .\deploy_check.ps1
 ```
 
+Or run everything in one command (preflight + commit if needed + push):
+
+```powershell
+.\deploy_push.ps1
+```
+
 ```powershell
 git init
 git add .

@@ -1,12 +1,23 @@
+import sys
+# Ensure Unicode characters in print() work on Windows terminals (cp1252 → utf-8)
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
+
 from flask import Flask, render_template_string, request, jsonify, send_file
 import pandas as pd
 import json
 import os
 import math
+import re
+import io
 from datetime import datetime, date
-import urllib.request
-import urllib.error
 from datetime import timedelta
+
+# ML trend analysis module (requires: pip install scikit-learn numpy)
+# Provides per-product demand trends, price drift, and day-of-week patterns.
+from ml_trends import analyze_product_trends, analyze_order_impact
 
 app = Flask(__name__)
 
@@ -45,171 +56,6 @@ os.makedirs(backup_dir, exist_ok=True)
 os.makedirs(export_dir, exist_ok=True)
 
 
-PRODUCT_MIX_CATEGORIES = {
-    "Chicken Wings": {
-        "items": {
-            "Side Kick Wings 5 Piece": 5,
-            "6pc Wings w Fries": 6,
-            "10pc Wings w Fries": 10,
-            "16pc  Wings": 16,
-            "SideKick of Wings": 5,
-            "8 Wings & 8 O-Rings": 8,
-            "10 Wings": 10,
-            "15 Wings": 15,
-            "20 Wings": 20
-        },
-        "case_quantity": 250
-    },
-    "Beef Cutlets": {
-        "items": {
-            "Steak Finger Basket": 1,
-            "Chicken Fried Steak": 1,
-        },
-        "case_quantity": 28
-    },
-    "Chicken Boneless": {
-        "items": {
-            "6pc Boneless": 6,
-            "12pc Boneless": 12,
-            "Chicken Strip Basket (4)": 4,
-            "Grilled Chicken Tater": 4,
-            "Crispy Chicken Tater": 4,
-            "Boneless Wing Tater": 4,
-            "Chicken & Mushroom": 4,
-            "Grilled Chicken Salad": 4,
-            "Crispy Chicken Salad": 4,
-            "Chicken Tacos": 4,
-            "3PC Chicken Strips w Fries": 3,
-            "6 Boneless Wings & Fries": 6,
-            "Crispy Chicken Baked Potato": 4,
-            "Grilled Chicken SALAD": 4,
-            "Kid's Boneless": 4,
-            "Kids Chicken Strip (3)": 3
-        },
-        "case_quantity": 40,
-        "is_weight_based": True,
-        "oz_per_piece": 1.3
-    },
-    "Chicken Breast 6oz": {
-        "items": {
-            "Chicken Fried Chicken": 1,
-            "Grilled Chicken Sandwich": 1,
-            "Crispy Chicken Sandwich": 1,
-            "Spicy Buffalo Chicken Sandwich": 1,
-            "Deluxe Chicken Sandwich": 1,
-            "Add Extra Chicken": 1
-        },
-        "case_quantity": 53
-    },
-    "Burger Patties": {
-        "items": {
-            "Big House Burger": 1,
-            "Double Burger": 2,
-            "Triple Burger": 3,
-            "Bigun' (4)": 4,
-            "Burger A La Mexicana": 2,
-            "Chili Cheese Burger": 1,
-            "Green Chili Burger": 1,
-            "Fire Burger": 2,
-            "Brunch Burger": 2,
-            "Deluxe Burger": 1,
-            "Single Burger w Fries": 1,
-            "Burger A La Mexicana -- Single": 1,
-            "Chili Cheese Burger -- Single": 1,
-            "Green Chili Burger -- Single": 1,
-            "Fire Burger -- Single": 1,
-            "Brunch Burger -- Single": 1,
-            "Patty Melt": 1,
-            "Hamburger Patty Solo": 1,
-            "Taco Salad": 2,
-            "Beef Tacos": 1,
-            "Cheddar Jala Hamburger Steak": 2,
-            "Mushroom Swiss Hamburger Steak": 2,
-            "Jalapeno Cheddar HBS Lunch": 1.5,
-            "Kid's Burger": 0.5,
-        },
-        "case_quantity": 40,
-        "is_weight_based": True,
-        "oz_per_piece": 5.28
-    },
-    "Ribeye Roll": {
-        "items": {
-            "Ribeye Tater": 1,
-            "Ribeye Salad": 1,
-            "Ribeye Sandwich": 1,
-            "Side of RIbeye": 1,
-        },
-        "case_quantity": 70,
-        "is_weight_based": True,
-        "oz_per_piece": 8
-    },
-    "Shrimp 41 - 50 (Small)": {
-        "items": {
-            "Grilled Shrimp Tater": 16,
-            "Seafood Po’boy": 6,
-            "Shrimp Tacos (4)": 16,
-            "Buffalo Fried Shrimp Tater": 16,
-            "Grilled Shrimp Salad": 16,
-            "Extra Small Shrimp": 16,
-            "Shrimp Po' Boy": 16,
-        },
-        "case_quantity": 460
-    },
-    "Shrimp 16 - 20 (Large)": {
-        "items": {
-            "Fish (1) & Shrimp (5) Platter": 5,
-            "Shrimp Platter (10)": 10,
-            "Extra Jumbo Shrimp Each": 1,
-            "(6)Fried Shrimp Platter Lunch": 6,
-        },
-        "case_quantity": 180
-    },
-    "Catfish": {
-        "items": {
-            "Catfish Platter (2)": 2,
-            "Fish (1) & Shrimp (5) Platter": 1,
-            "Fish Sandwich": 1,
-            "Seafood Poâ€™boy": 1,
-            "Fish Tacos (4)": 1,
-        },
-        "case_quantity": 48
-    },
-    "Philly Beef": {
-        "items": {
-            "Philly Cheese Tater": 2,
-            "BBQ Philly Steak Tater": 2,
-            "Texas Philly Sandwich": 2,
-            "Deluxe Philly Sandwich": 2,
-        },
-        "case_quantity": 40
-    },
-    "40ct Baked Potatoes": {
-        "items": {
-            "Cheddar Bacon Wedges": 1,
-            "Classic Baked Tater": 1,
-            "Grilled Chicken Tater": 1,
-            "Crispy Chicken Tater": 1,
-            "Buffalo Fried Shrimp Tater": 1,
-            "Grilled Shrimp Tater": 1,
-            "Veggie Delight Tater": 1,
-            "BBQ Philly Steak Tater": 1,
-            "Chicken & Mushroom Tater": 1,
-            "Deluxe Baked Tater": 1,
-            "Crispy Chicken Baked Potato": 1,
-        },
-        "case_quantity": 40
-    },
-    "Hot Dogs": {
-        "items": {
-            "Hot Dog Kids w/ fries": 1,
-            "Single Hot Dog Meal": 1,
-            "Double Hot Dog Meal": 1,
-        },
-        "case_quantity": 50
-    }
-}
-
-
 def _safe_float(value, default=0.0):
     """Safely parse numeric values from mixed input."""
     if value is None:
@@ -225,80 +71,6 @@ def _safe_float(value, default=0.0):
         return float(value)
     except (ValueError, TypeError):
         return default
-
-
-def _compute_product_mix_results(df):
-    """Compute product mix calculations from a selected-levels dataframe."""
-    if df is None or df.shape[1] < 14:
-        raise ValueError("Excel file does not contain required columns (need at least column N).")
-
-    item_column = df.iloc[:, 7]
-    qty_column = df.iloc[:, 13]
-
-    category_results = []
-    total_matches = 0
-
-    for category_name, category_config in PRODUCT_MIX_CATEGORIES.items():
-        item_multipliers = category_config.get('items', {})
-        case_quantity = _safe_float(category_config.get('case_quantity', 0), 0)
-        is_weight_based = bool(category_config.get('is_weight_based', False))
-        oz_per_piece = _safe_float(category_config.get('oz_per_piece', 0), 0)
-
-        matches = []
-        total_items = 0.0
-
-        for item_name, multiplier in item_multipliers.items():
-            numeric_multiplier = _safe_float(multiplier, 0)
-
-            for idx, cell_value in enumerate(item_column):
-                if pd.notna(cell_value) and item_name in str(cell_value):
-                    qty_sold = _safe_float(qty_column.iloc[idx], 0)
-                    total = qty_sold * numeric_multiplier
-                    total_items += total
-
-                    matches.append({
-                        'item_name': item_name,
-                        'qty_sold': qty_sold,
-                        'multiplier': numeric_multiplier,
-                        'total': total
-                    })
-
-        item_inventory = 0.0
-        if is_weight_based:
-            total_oz = total_items * oz_per_piece
-            total_lbs = total_oz / 16 if total_oz else 0.0
-            cases_required = (total_lbs / case_quantity) if case_quantity else 0.0
-        else:
-            total_oz = 0.0
-            total_lbs = 0.0
-            cases_required = (total_items / case_quantity) if case_quantity else 0.0
-
-        cases_round_up = math.ceil(cases_required) if cases_required > 0 else 0
-        total_required = max(0, math.ceil(cases_round_up - item_inventory))
-
-        category_results.append({
-            'category_name': category_name,
-            'is_weight_based': is_weight_based,
-            'case_quantity': case_quantity,
-            'oz_per_piece': oz_per_piece if is_weight_based else None,
-            'matches': matches,
-            'summary': {
-                'total_items': total_items,
-                'total_oz': total_oz,
-                'total_lbs': total_lbs,
-                'cases_required': cases_required,
-                'cases_round_up': cases_round_up,
-                'item_inventory': item_inventory,
-                'total_required': total_required
-            }
-        })
-        total_matches += len(matches)
-
-    return {
-        'total_categories': len(category_results),
-        'total_matches': total_matches,
-        'categories': category_results
-    }
 
 
 def _normalize_product_records(records):
@@ -335,7 +107,7 @@ def _load_latest_product_backup():
         return [], None
 
     candidates = [
-        os.path.join(product_backup_dir, filename)
+        filename
         for filename in os.listdir(product_backup_dir)
         if filename.startswith('products_') and filename.endswith('.json')
     ]
@@ -343,7 +115,15 @@ def _load_latest_product_backup():
     if not candidates:
         return [], None
 
-    for backup_file in sorted(candidates, key=os.path.getmtime, reverse=True):
+    def _extract_backup_timestamp(filename):
+        try:
+            timestamp = filename[len('products_'):-len('.json')]
+            return datetime.strptime(timestamp, "%Y-%m-%d_%H-%M-%S")
+        except Exception:
+            return datetime.min
+
+    for filename in sorted(candidates, key=_extract_backup_timestamp, reverse=True):
+        backup_file = os.path.join(product_backup_dir, filename)
         try:
             with open(backup_file, 'r', encoding='utf-8') as f:
                 loaded = json.load(f)
@@ -366,6 +146,8 @@ def load_products():
     try:
         # Look for CSV in the application directory
         inventory_path = os.path.join(base_dir, 'Update - Sept 13th.csv')
+        loaded_from_csv = False
+
         if os.path.exists(inventory_path):
             df = pd.read_csv(inventory_path)
             
@@ -399,6 +181,7 @@ def load_products():
             })
             
             products_list = _normalize_product_records(df.to_dict('records'))
+            loaded_from_csv = True
             print(f"✓ Loaded {len(products_list)} products from CSV")
         else:
             print(f"Warning: Product file not found at {inventory_path}")
@@ -409,8 +192,8 @@ def load_products():
                 print("Warning: No valid product backup found in backups/product_lists")
                 products_list = []
         
-        # Save a backup of the product list
-        save_product_list_backup()
+        if loaded_from_csv:
+            save_product_list_backup()
     except Exception as e:
         print(f"Error loading products: {e}")
         import traceback
@@ -666,6 +449,586 @@ def add_invoice_import_entry(location, delivery_date, filename, products_importe
     return import_id
 
 
+def _safe_float(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_iso_date(date_str):
+    try:
+        return datetime.strptime(str(date_str), '%Y-%m-%d').date()
+    except Exception:
+        return None
+
+
+def _parse_case_pack_multiplier(package_size):
+    """Parse package-size multiplier from strings like '4/5LB' or '12/6/3.5 OZ'."""
+    if not package_size:
+        return 1
+
+    text = str(package_size).strip().lower()
+    if not text:
+        return 1
+
+    # Single-pack notations are unit-level, not case multipliers.
+    if '/' not in text:
+        if re.search(r'\b(ea|each|ct|count|pc|piece|pieces)\b', text):
+            return 1
+        return 1
+
+    segments = [seg.strip() for seg in text.split('/') if str(seg).strip()]
+    if not segments:
+        return 1
+
+    first_match = re.match(r'^\s*(\d+)', segments[0])
+    if not first_match:
+        return 1
+    n1 = int(first_match.group(1))
+    if n1 <= 0:
+        return 1
+
+    # Nested-pack format (e.g., 12/6/3.5 oz) => 12 * 6 units.
+    if len(segments) >= 3:
+        second_match = re.match(r'^\s*(\d+)', segments[1])
+        if second_match:
+            n2 = int(second_match.group(1))
+            if n2 > 0:
+                return n1 * n2
+
+    # Standard case format (e.g., 4/5lb) => 4 units per case.
+    return n1
+
+
+def _is_case_count_product(product):
+    """Return True when product quantities should remain in case-count units."""
+    product_num = str(product.get('Product Number', '')).strip()
+    case_count_type = str(product.get('Case Count Type', 'No')).strip().upper()
+    return case_count_type == 'YES' or product_num in CASE_COUNT_PRODUCTS
+
+
+def _normalize_possible_case_qty(raw_qty, multiplier, is_case_count):
+    """Convert case qty to units unless it already appears unit-normalized."""
+    raw = max(0.0, _safe_float(raw_qty, 0.0))
+    if raw <= 0:
+        return 0.0
+
+    if is_case_count or multiplier <= 1:
+        return raw
+
+    ratio = raw / multiplier
+    if raw >= multiplier and abs(ratio - round(ratio)) < 1e-6:
+        # Likely already normalized to units.
+        return raw
+
+    return raw * multiplier
+
+
+def _build_invoice_import_units_lookup(location, start_date, end_date):
+    """Build (date_str, product_num) -> imported_qty_in_inventory_units lookup."""
+    lookup = {}
+    for entry in invoice_import_log:
+        if str(entry.get('location', '')).strip() != location:
+            continue
+
+        delivery_date_str = str(entry.get('delivery_date', '')).strip()
+        delivery_date = _parse_iso_date(delivery_date_str)
+        if delivery_date is None:
+            continue
+        if delivery_date < start_date or delivery_date > end_date:
+            continue
+
+        products = entry.get('products', {})
+        if not isinstance(products, dict):
+            continue
+
+        for product_num, qty in products.items():
+            key = (delivery_date_str, str(product_num).strip())
+            lookup[key] = lookup.get(key, 0.0) + max(0.0, _safe_float(qty, 0.0))
+    return lookup
+
+
+def _normalize_order_qty_to_inventory_units(product, order_date, raw_qty, invoice_units_lookup):
+    """
+    Normalize a stored order quantity to inventory units.
+    - Invoice-imported portion is already in inventory units.
+    - Remaining portion is treated as case quantity unless product is case-count.
+    """
+    raw_qty_val = max(0.0, _safe_float(raw_qty, 0.0))
+    if raw_qty_val <= 0:
+        return 0.0
+
+    product_num = str(product.get('Product Number', '')).strip()
+    order_date_str = order_date.isoformat()
+    is_case_count = _is_case_count_product(product)
+    multiplier = _parse_case_pack_multiplier(product.get('Product Package Size', ''))
+    imported_units_raw = 0.0
+
+    if invoice_units_lookup is not None:
+        imported_units_raw = max(0.0, _safe_float(invoice_units_lookup.get((order_date_str, product_num), 0.0), 0.0))
+
+    imported_units_raw = min(imported_units_raw, raw_qty_val)
+    imported_units = _normalize_possible_case_qty(imported_units_raw, multiplier, is_case_count)
+    remaining_qty = raw_qty_val - imported_units_raw
+    remaining_units = _normalize_possible_case_qty(remaining_qty, multiplier, is_case_count)
+
+    return imported_units + remaining_units
+
+
+def _weekly_8day_windows(start_date, end_date):
+    """Generate Sunday -> following Monday (8-day) windows fully contained in range."""
+    windows = []
+    if start_date > end_date:
+        return windows
+
+    # Python weekday: Monday=0 ... Sunday=6
+    offset_to_sunday = (6 - start_date.weekday()) % 7
+    current_start = start_date + timedelta(days=offset_to_sunday)
+
+    while True:
+        current_end = current_start + timedelta(days=8)
+        if current_end > end_date:
+            break
+        windows.append((current_start, current_end))
+        current_start = current_start + timedelta(days=7)
+
+    return windows
+
+
+def _velocity_profile(avg_daily_usage):
+    """Return velocity band, target DOS midpoint, and upper DOS bound."""
+    if avg_daily_usage >= 2.0:
+        return 'fast', 6.0, 7.0
+    if avg_daily_usage >= 0.5:
+        return 'medium', 10.0, 12.0
+    return 'slow', 15.0, 18.0
+
+
+def _latest_unit_cost_for_product(location, product_num, as_of_date):
+    """Find latest observed unit price from invoice imports and order-price logs up to as_of_date."""
+    latest_date = None
+    latest_price = 0.0
+    product_num = str(product_num)
+
+    def consider_price(candidate_date_str, candidate_location, price_map):
+        nonlocal latest_date, latest_price
+        if str(candidate_location).strip() != location:
+            return
+        if not isinstance(price_map, dict):
+            return
+        if product_num not in price_map:
+            return
+
+        parsed_date = _parse_iso_date(candidate_date_str)
+        if parsed_date is None or parsed_date > as_of_date:
+            return
+
+        price_val = _safe_float(price_map.get(product_num), 0.0)
+        if price_val <= 0:
+            return
+
+        if latest_date is None or parsed_date > latest_date:
+            latest_date = parsed_date
+            latest_price = price_val
+
+    for entry in invoice_import_log:
+        consider_price(entry.get('delivery_date'), entry.get('location'), entry.get('product_prices'))
+
+    for entry in order_price_log:
+        consider_price(entry.get('order_date'), entry.get('location'), entry.get('product_prices'))
+
+    return round(latest_price, 4)
+
+
+def build_weekly_usage_report(location, start_date_str, end_date_str):
+    """
+    Build weekly usage report with 8-day Sunday->Monday windows.
+    Output order strictly follows products_list order.
+    """
+    start_date = _parse_iso_date(start_date_str)
+    end_date = _parse_iso_date(end_date_str)
+    if not start_date or not end_date:
+        raise ValueError('Start date and end date must use YYYY-MM-DD format.')
+    if start_date > end_date:
+        raise ValueError('Start date must be before end date.')
+
+    location_inventory = inventory_data.get(location, {}) or {}
+    location_orders = order_data.get(location, {}) or {}
+    invoice_units_lookup = _build_invoice_import_units_lookup(location, start_date, end_date)
+
+    windows = _weekly_8day_windows(start_date, end_date)
+    if not windows:
+        return {
+            'rows': [],
+            'windows_used': [],
+            'windows_skipped': [],
+            'location': location,
+            'start_date': start_date_str,
+            'end_date': end_date_str,
+            'total_rows': 0,
+            'message': 'No full Sunday-to-following-Monday (8-day) windows in the selected range.'
+        }
+
+    # Parse order events once for efficient per-window aggregation.
+    parsed_orders = []
+    for order_date_str, product_map in location_orders.items():
+        parsed_date = _parse_iso_date(order_date_str)
+        if parsed_date is None:
+            continue
+        parsed_orders.append((parsed_date, product_map if isinstance(product_map, dict) else {}))
+
+    parsed_orders.sort(key=lambda x: x[0])
+
+    valid_windows = []
+    skipped_windows = []
+
+    for window_start, window_end in windows:
+        start_key = window_start.isoformat()
+        end_key = window_end.isoformat()
+
+        if start_key not in location_inventory or end_key not in location_inventory:
+            skipped_windows.append({
+                'window_start': start_key,
+                'window_end': end_key,
+                'reason': 'Missing exact inventory snapshot on start and/or end boundary.'
+            })
+            continue
+
+        valid_windows.append((window_start, window_end, location_inventory[start_key], location_inventory[end_key]))
+
+    # Per-product usage history (for rolling average) in canonical product-list order.
+    product_usage_history = {str(p.get('Product Number', '')): [] for p in products_list if str(p.get('Product Number', '')).strip()}
+    rows = []
+
+    for product_index, product in enumerate(products_list):
+        product_num = str(product.get('Product Number', '')).strip()
+        if not product_num:
+            continue
+
+        description = product.get('Product Description', '')
+        brand = product.get('Product Brand', '')
+        package_size = product.get('Product Package Size', '')
+        group_name = product.get('Group Name', '')
+        case_count_type = str(product.get('Case Count Type', 'No'))
+
+        for window_start, window_end, start_snapshot, end_snapshot in valid_windows:
+            begin_inv = _safe_float(start_snapshot.get(product_num, 0), 0.0)
+            ending_inv = _safe_float(end_snapshot.get(product_num, 0), 0.0)
+
+            total_orders = 0.0
+            for order_date, product_map in parsed_orders:
+                # Match analyze_order_impact style: orders in (start, end]
+                if window_start < order_date <= window_end:
+                    total_orders += _normalize_order_qty_to_inventory_units(
+                        product,
+                        order_date,
+                        product_map.get(product_num, 0),
+                        invoice_units_lookup
+                    )
+
+            usage = max(0.0, begin_inv + total_orders - ending_inv)
+            product_usage_history[product_num].append(usage)
+
+            trailing_windows = product_usage_history[product_num][-4:]
+            avg_weekly_usage = (sum(trailing_windows) / len(trailing_windows)) if trailing_windows else 0.0
+            avg_daily_usage = avg_weekly_usage / 8.0 if avg_weekly_usage > 0 else 0.0
+
+            velocity_band, target_dos, upper_dos = _velocity_profile(avg_daily_usage)
+
+            days_of_supply = (ending_inv / avg_daily_usage) if avg_daily_usage > 0 else 0.0
+
+            lead_time_days = 2.0
+            safety_days = 1.0
+            reorder_point = avg_daily_usage * (lead_time_days + safety_days)
+            target_stock = avg_daily_usage * target_dos
+            on_order_qty = 0.0
+            suggested_order_qty = max(0.0, target_stock - ending_inv - on_order_qty)
+            do_not_order = avg_daily_usage > 0 and days_of_supply > upper_dos
+
+            unit_cost = _latest_unit_cost_for_product(location, product_num, window_end)
+            on_hand_value = ending_inv * unit_cost
+            excess_qty = max(0.0, ending_inv - target_stock)
+            excess_value = excess_qty * unit_cost
+
+            rows.append({
+                'row_order': len(rows),
+                'product_order_index': product_index,
+                'product_number': product_num,
+                'description': description,
+                'brand': brand,
+                'package_size': package_size,
+                'group': group_name,
+                'case_count_type': case_count_type,
+                'window_start': window_start.isoformat(),
+                'window_end': window_end.isoformat(),
+                'window_days': 8,
+                'beginning_inventory': round(begin_inv, 2),
+                'total_orders': round(total_orders, 2),
+                'ending_inventory': round(ending_inv, 2),
+                'usage': round(usage, 2),
+                'avg_weekly_usage_4w': round(avg_weekly_usage, 2),
+                'avg_daily_usage_4w': round(avg_daily_usage, 4),
+                'velocity_band': velocity_band,
+                'days_of_supply': round(days_of_supply, 2),
+                'target_days_of_supply': round(target_dos, 2),
+                'reorder_point': round(reorder_point, 2),
+                'target_stock': round(target_stock, 2),
+                'on_order_qty': round(on_order_qty, 2),
+                'suggested_order_qty': round(suggested_order_qty, 2),
+                'do_not_order': bool(do_not_order),
+                'unit_cost': round(unit_cost, 4),
+                'on_hand_value': round(on_hand_value, 2),
+                'excess_qty': round(excess_qty, 2),
+                'excess_value': round(excess_value, 2)
+            })
+
+    return {
+        'rows': rows,
+        'windows_used': [
+            {
+                'window_start': ws.isoformat(),
+                'window_end': we.isoformat()
+            }
+            for ws, we, _start, _end in valid_windows
+        ],
+        'windows_skipped': skipped_windows,
+        'location': location,
+        'start_date': start_date_str,
+        'end_date': end_date_str,
+        'total_rows': len(rows),
+        'total_products': len([p for p in products_list if str(p.get('Product Number', '')).strip()]),
+        'assumptions': {
+            'week_definition': 'Sunday to following Monday (8 days)',
+            'window_policy': 'Skip window when exact boundary snapshots are missing',
+            'lead_time_days': 2,
+            'safety_days': 1,
+            'service_level_mode': 'lean'
+        }
+    }
+
+
+def build_period_usage_report(location, from_date_str, to_date_str):
+    """
+    Any-to-any period usage calculation.
+    Uses every consecutive pair of actual inventory count dates in the range.
+    Usage = Begin Inventory + Orders Received - Ending Inventory
+    Negative raw usage is preserved as a discrepancy flag rather than silently clamped.
+    """
+    from_date = _parse_iso_date(from_date_str)
+    to_date = _parse_iso_date(to_date_str)
+    if not from_date or not to_date:
+        raise ValueError('Dates must use YYYY-MM-DD format.')
+    if from_date > to_date:
+        raise ValueError('From date must be before or equal to to date.')
+
+    location_inventory = inventory_data.get(location, {}) or {}
+    location_orders = order_data.get(location, {}) or {}
+    invoice_units_lookup = _build_invoice_import_units_lookup(location, from_date, to_date)
+
+    # All count dates within range, sorted ascending
+    count_dates = sorted(
+        [d for d in location_inventory.keys() if from_date_str <= d <= to_date_str]
+    )
+
+    if len(count_dates) < 2:
+        return {
+            'success': True,
+            'rows': [],
+            'periods': [],
+            'location': location,
+            'from_date': from_date_str,
+            'to_date': to_date_str,
+            'count_dates_found': count_dates,
+            'total_rows': 0,
+            'total_periods': 0,
+            'product_summary': {},
+            'message': (
+                f'Found {len(count_dates)} inventory count(s) in range. '
+                'Need at least 2 consecutive counts to calculate usage.'
+            )
+        }
+
+    # Parse order events once
+    parsed_orders = []
+    for order_date_str, product_map in location_orders.items():
+        parsed_date = _parse_iso_date(order_date_str)
+        if parsed_date is None:
+            continue
+        parsed_orders.append((parsed_date, product_map if isinstance(product_map, dict) else {}))
+    parsed_orders.sort(key=lambda x: x[0])
+
+    periods_meta = []
+    product_period_data = {
+        str(p.get('Product Number', '')): []
+        for p in products_list if str(p.get('Product Number', '')).strip()
+    }
+    rows = []
+
+    for i in range(len(count_dates) - 1):
+        period_from_str = count_dates[i]
+        period_to_str = count_dates[i + 1]
+        period_from = _parse_iso_date(period_from_str)
+        period_to = _parse_iso_date(period_to_str)
+        days_in_period = (period_to - period_from).days
+        if days_in_period <= 0:
+            continue
+
+        start_snapshot = location_inventory[period_from_str]
+        end_snapshot = location_inventory[period_to_str]
+        periods_meta.append({'from': period_from_str, 'to': period_to_str, 'days': days_in_period})
+
+        for product in products_list:
+            product_num = str(product.get('Product Number', '')).strip()
+            if not product_num:
+                continue
+
+            begin_inv = _safe_float(start_snapshot.get(product_num, 0), 0.0)
+            ending_inv = _safe_float(end_snapshot.get(product_num, 0), 0.0)
+
+            orders_received = 0.0
+            for order_date, product_map in parsed_orders:
+                # Strict (from, to] window matches the weekly usage convention
+                if period_from < order_date <= period_to:
+                    orders_received += _normalize_order_qty_to_inventory_units(
+                        product,
+                        order_date,
+                        product_map.get(product_num, 0),
+                        invoice_units_lookup
+                    )
+
+            raw_usage = begin_inv + orders_received - ending_inv
+            usage_clamped = max(0.0, raw_usage)
+            discrepancy_flag = raw_usage < -0.001  # meaningful negative, not float noise
+
+            daily_rate = round(usage_clamped / days_in_period, 4) if days_in_period > 0 else 0.0
+            product_period_data[product_num].append((usage_clamped, days_in_period, daily_rate))
+
+            rows.append({
+                'product_number': product_num,
+                'description': product.get('Product Description', ''),
+                'brand': product.get('Product Brand', ''),
+                'group': product.get('Group Name', ''),
+                'package_size': product.get('Product Package Size', ''),
+                'period_from': period_from_str,
+                'period_to': period_to_str,
+                'days_in_period': days_in_period,
+                'beginning_inventory': round(begin_inv, 2),
+                'orders_received': round(orders_received, 2),
+                'ending_inventory': round(ending_inv, 2),
+                'raw_usage': round(raw_usage, 2),
+                'usage': round(usage_clamped, 2),
+                'discrepancy_flag': discrepancy_flag,
+                'discrepancy_note': (
+                    f'Raw usage negative ({raw_usage:.2f}): possible unrecorded delivery or count error.'
+                    if discrepancy_flag else ''
+                ),
+                'daily_rate': daily_rate
+            })
+
+    # Product-level summary: avg daily rate across all periods
+    product_summary = {}
+    for product_num, period_list in product_period_data.items():
+        if not period_list:
+            continue
+        total_usage = sum(u for u, d, r in period_list)
+        total_days = sum(d for u, d, r in period_list)
+        avg_daily = round(total_usage / total_days, 4) if total_days > 0 else 0.0
+        product_summary[product_num] = {
+            'total_usage': round(total_usage, 2),
+            'avg_daily_rate': avg_daily,
+            'periods_counted': len(period_list)
+        }
+
+    for row in rows:
+        summary = product_summary.get(row['product_number'], {})
+        row['avg_daily_rate'] = summary.get('avg_daily_rate', 0.0)
+
+    return {
+        'success': True,
+        'location': location,
+        'from_date': from_date_str,
+        'to_date': to_date_str,
+        'count_dates_found': count_dates,
+        'periods': periods_meta,
+        'rows': rows,
+        'product_summary': product_summary,
+        'total_rows': len(rows),
+        'total_periods': len(periods_meta)
+    }
+
+
+def _build_predicted_demand_map(location_name, target_date, lookback_days):
+    """Build per-product predicted demand for a location/date using recent order behavior."""
+    start_date = target_date - timedelta(days=lookback_days)
+    target_weekday = target_date.weekday()
+    location_orders = order_data.get(location_name, {})
+    product_order_history = {}
+    window_order_dates = set()
+
+    for order_date_str, product_map in location_orders.items():
+        try:
+            order_date = datetime.strptime(order_date_str, '%Y-%m-%d').date()
+        except Exception:
+            continue
+
+        if order_date < start_date or order_date > target_date:
+            continue
+
+        window_order_dates.add(order_date_str)
+
+        for product_num, qty in product_map.items():
+            try:
+                qty_val = float(qty)
+            except (ValueError, TypeError):
+                qty_val = 0.0
+
+            product_order_history.setdefault(str(product_num), []).append({
+                'date': order_date,
+                'qty': max(0.0, qty_val)
+            })
+
+    predicted = {}
+
+    for product in products_list:
+        product_num = str(product.get('Product Number', '')).strip()
+        if not product_num:
+            continue
+
+        events = product_order_history.get(product_num, [])
+        events.sort(key=lambda x: x['date'])
+        quantities = [e['qty'] for e in events if e['qty'] > 0]
+
+        if quantities:
+            recent = quantities[-8:]
+            weights = list(range(1, len(recent) + 1))
+            weighted_sum = sum(q * w for q, w in zip(recent, weights))
+            baseline = weighted_sum / sum(weights)
+
+            weekday_quantities = [
+                e['qty'] for e in events
+                if e['qty'] > 0 and e['date'].weekday() == target_weekday
+            ]
+
+            if len(weekday_quantities) >= 2:
+                overall_avg = sum(quantities) / len(quantities)
+                weekday_avg = sum(weekday_quantities) / len(weekday_quantities)
+                dow_factor = (weekday_avg / overall_avg) if overall_avg > 0 else 1.0
+                dow_factor = max(0.7, min(1.4, dow_factor))
+            else:
+                dow_factor = 1.0
+
+            predicted_val = round(max(0.0, baseline * dow_factor), 2)
+        else:
+            predicted_val = 0.0
+
+        predicted[product_num] = predicted_val
+
+    return predicted, {
+        'order_days_in_window': len(window_order_dates)
+    }
+
+
 # API Endpoints
 @app.route('/')
 def index():
@@ -789,15 +1152,6 @@ def get_summary():
 def get_product_activity():
     """Get product activity report showing inventory and order frequency by product"""
     try:
-        def parse_case_pack(package_size):
-            """Return the case pack multiplier from a package size string."""
-            if not package_size:
-                return 1
-            try:
-                return int(str(package_size).split('/')[0])
-            except (ValueError, IndexError):
-                return 1
-
         start_date = request.args.get('start_date')
         end_date = request.args.get('end_date')
         location = request.args.get('location', 'all')
@@ -847,6 +1201,17 @@ def get_product_activity():
                             }
                         product_activity[product_num]['order_count'] += 1
                         product_activity[product_num]['order_dates'].append({'date': order_date, 'location': loc, 'quantity': quantity})
+
+        start_date_obj = _parse_iso_date(start_date)
+        end_date_obj = _parse_iso_date(end_date)
+        invoice_units_lookup_by_location = {}
+        if start_date_obj and end_date_obj:
+            for loc in locations_to_check:
+                invoice_units_lookup_by_location[loc] = _build_invoice_import_units_lookup(
+                    loc,
+                    start_date_obj,
+                    end_date_obj
+                )
         
         # Enrich with product details - maintain CSV order by iterating through products_list
         result = []
@@ -865,22 +1230,56 @@ def get_product_activity():
                     sorted_inv = sorted(activity['inventory_dates'], key=lambda x: x['date'])
                     beginning_inventory = sorted_inv[0]['quantity'] or 0
                     ending_inventory = sorted_inv[-1]['quantity'] or 0
-                
-                # Sum all orders
-                if activity['order_dates']:
-                    total_orders = sum((o['quantity'] or 0) for o in activity['order_dates'])
-                
-                # Calculate usage
-                usage_cases = beginning_inventory + total_orders - ending_inventory
-                
-                # Convert usage to units based on package size unless case count
-                case_pack = parse_case_pack(product.get('Product Package Size', ''))
+
+                beginning_inventory_meta = None
+                ending_inventory_meta = None
+                if activity['inventory_dates']:
+                    sorted_inv = sorted(activity['inventory_dates'], key=lambda x: (x['date'], x['location']))
+                    beginning_inventory_meta = {
+                        'date': sorted_inv[0]['date'],
+                        'location': sorted_inv[0]['location']
+                    }
+                    ending_inventory_meta = {
+                        'date': sorted_inv[-1]['date'],
+                        'location': sorted_inv[-1]['location']
+                    }
+
+                case_pack = _parse_case_pack_multiplier(product.get('Product Package Size', ''))
                 case_count_type = str(product.get('Case Count Type', 'No')).upper()
                 if case_count_type == 'YES':
                     case_pack = 1
+                
+                # Sum all orders
+                if activity['order_dates']:
+                    normalized_total_orders = 0.0
+                    for order_event in activity['order_dates']:
+                        order_date_obj = _parse_iso_date(order_event.get('date'))
+                        order_loc = str(order_event.get('location', '')).strip()
+                        raw_qty = order_event.get('quantity', 0)
 
-                usage_units = usage_cases * case_pack
-                cases_required = round(usage_units / case_pack, 2) if case_pack > 0 else 0
+                        if order_date_obj is None:
+                            normalized_total_orders += _safe_float(raw_qty, 0) * case_pack
+                            continue
+
+                        invoice_lookup = invoice_units_lookup_by_location.get(order_loc)
+                        normalized_total_orders += _normalize_order_qty_to_inventory_units(
+                            product,
+                            order_date_obj,
+                            raw_qty,
+                            invoice_lookup
+                        )
+
+                    total_orders = round(normalized_total_orders, 2)
+
+                total_orders_meta = None
+                if len(activity['order_dates']) == 1:
+                    total_orders_meta = {
+                        'date': activity['order_dates'][0]['date'],
+                        'location': activity['order_dates'][0]['location']
+                    }
+                
+                usage_value = round(beginning_inventory + total_orders - ending_inventory, 2)
+                cases_required = round(usage_value / case_pack, 2) if case_pack > 0 else 0
                 
                 result.append({
                     'product_number': product_num,
@@ -895,9 +1294,12 @@ def get_product_activity():
                     'inventory_dates': activity['inventory_dates'],
                     'order_dates': activity['order_dates'],
                     'beginning_inventory': beginning_inventory,
+                    'beginning_inventory_meta': beginning_inventory_meta,
                     'ending_inventory': ending_inventory,
+                    'ending_inventory_meta': ending_inventory_meta,
                     'total_orders': total_orders,
-                    'usage': usage_units,
+                    'total_orders_meta': total_orders_meta,
+                    'usage': usage_value,
                     'cases_required': cases_required
                 })
         
@@ -908,6 +1310,94 @@ def get_product_activity():
             'date_range': {'start': start_date, 'end': end_date},
             'location': location
         })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/api/reports/product-activity/update-cell', methods=['POST'])
+def update_product_activity_cell():
+    """Update one inventory/order quantity cell from the Product Activity report."""
+    try:
+        data = request.json or {}
+        product_num = str(data.get('product_number', '')).strip()
+        location = str(data.get('location', '')).strip()
+        date = str(data.get('date', '')).strip()
+        source_type = str(data.get('source_type', '')).strip().lower()
+        quantity_raw = data.get('quantity', 0)
+
+        if not product_num:
+            return jsonify({'success': False, 'message': 'Product number is required'})
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required'})
+        if not date:
+            return jsonify({'success': False, 'message': 'Date is required'})
+        if source_type not in ['inventory', 'order']:
+            return jsonify({'success': False, 'message': 'source_type must be inventory or order'})
+
+        product_exists = any(str(p.get('Product Number', '')).strip() == product_num for p in products_list)
+        if not product_exists:
+            return jsonify({'success': False, 'message': f'Product {product_num} was not found in product list'})
+
+        try:
+            quantity = float(quantity_raw)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'message': 'Quantity must be a valid number'})
+
+        if quantity < 0:
+            return jsonify({'success': False, 'message': 'Quantity cannot be negative'})
+
+        target_db = inventory_data if source_type == 'inventory' else order_data
+        if location not in target_db:
+            target_db[location] = {}
+        if date not in target_db[location]:
+            target_db[location][date] = {}
+
+        if quantity == 0:
+            target_db[location][date].pop(product_num, None)
+            if not target_db[location][date]:
+                del target_db[location][date]
+        else:
+            target_db[location][date][product_num] = quantity
+
+        if source_type == 'inventory':
+            save_inventory_database()
+        else:
+            save_orders_database()
+
+        return jsonify({
+            'success': True,
+            'message': f'{source_type.title()} updated successfully',
+            'product_number': product_num,
+            'location': location,
+            'date': date,
+            'source_type': source_type,
+            'quantity': quantity
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/api/products/update-package-size', methods=['POST'])
+def update_product_package_size():
+    """Update only package size to avoid overwriting other product fields."""
+    try:
+        data = request.json or {}
+        product_num = str(data.get('product_number', '')).strip()
+        package_size = str(data.get('package_size', '')).strip()
+
+        if not product_num:
+            return jsonify({'success': False, 'message': 'Product number is required'})
+        if not package_size:
+            return jsonify({'success': False, 'message': 'Package size is required'})
+
+        for product in products_list:
+            if str(product.get('Product Number', '')).strip() == product_num:
+                product['Product Package Size'] = package_size
+                if save_products_to_csv():
+                    return jsonify({'success': True, 'message': 'Package size updated successfully'})
+                return jsonify({'success': False, 'message': 'Error saving product data'})
+
+        return jsonify({'success': False, 'message': 'Product not found'})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
 
@@ -1079,6 +1569,135 @@ def get_price_fluctuations_report():
         })
     except ValueError:
         return jsonify({'success': False, 'message': 'Invalid date or threshold format.'}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/reports/weekly-usage', methods=['GET'])
+def get_weekly_usage_report():
+    """Generate weekly usage + cash-control metrics in canonical product-list order."""
+    try:
+        location = (request.args.get('location') or '').strip()
+        start_date = (request.args.get('start_date') or '').strip()
+        end_date = (request.args.get('end_date') or '').strip()
+
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required.'}), 400
+        if not start_date or not end_date:
+            return jsonify({'success': False, 'message': 'Start date and end date are required.'}), 400
+
+        report = build_weekly_usage_report(location, start_date, end_date)
+        report['success'] = True
+        return jsonify(report)
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/reports/weekly-usage/export', methods=['GET'])
+def export_weekly_usage_report_csv():
+    """Export weekly usage report as CSV in canonical product-list order."""
+    try:
+        location = (request.args.get('location') or '').strip()
+        start_date = (request.args.get('start_date') or '').strip()
+        end_date = (request.args.get('end_date') or '').strip()
+
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required.'}), 400
+        if not start_date or not end_date:
+            return jsonify({'success': False, 'message': 'Start date and end date are required.'}), 400
+
+        report = build_weekly_usage_report(location, start_date, end_date)
+        rows = report.get('rows', [])
+
+        export_columns = [
+            'product_number', 'description', 'brand', 'package_size', 'group', 'case_count_type',
+            'window_start', 'window_end', 'window_days',
+            'beginning_inventory', 'total_orders', 'ending_inventory', 'usage',
+            'avg_weekly_usage_4w', 'avg_daily_usage_4w', 'velocity_band',
+            'days_of_supply', 'target_days_of_supply', 'reorder_point', 'target_stock',
+            'on_order_qty', 'suggested_order_qty', 'do_not_order',
+            'unit_cost', 'on_hand_value', 'excess_qty', 'excess_value'
+        ]
+
+        if rows:
+            df = pd.DataFrame(rows)
+            df = df[export_columns]
+        else:
+            df = pd.DataFrame(columns=export_columns)
+
+        output = io.StringIO()
+        df.to_csv(output, index=False)
+        output.seek(0)
+
+        filename = f'weekly_usage_{location}_{start_date}_to_{end_date}.csv'
+        file_bytes = io.BytesIO(output.getvalue().encode('utf-8'))
+        file_bytes.seek(0)
+
+        return send_file(
+            file_bytes,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='text/csv'
+        )
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/reports/period-usage', methods=['POST'])
+def get_period_usage_report():
+    """Usage calculation across any two real count dates — no forced Sunday/Monday windows."""
+    try:
+        data = request.get_json(silent=True) or {}
+        location = (data.get('location') or '').strip()
+        from_date = (data.get('from_date') or '').strip()
+        to_date = (data.get('to_date') or '').strip()
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required.'}), 400
+        if not from_date or not to_date:
+            return jsonify({'success': False, 'message': 'From date and to date are required.'}), 400
+        report = build_period_usage_report(location, from_date, to_date)
+        return jsonify(report)
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/reports/period-usage/export', methods=['POST'])
+def export_period_usage_csv():
+    """Export period usage report as CSV."""
+    try:
+        data = request.get_json(silent=True) or {}
+        location = (data.get('location') or '').strip()
+        from_date = (data.get('from_date') or '').strip()
+        to_date = (data.get('to_date') or '').strip()
+        if not location or not from_date or not to_date:
+            return jsonify({'success': False, 'message': 'Location, from_date, and to_date are required.'}), 400
+        report = build_period_usage_report(location, from_date, to_date)
+        rows = report.get('rows', [])
+        export_columns = [
+            'product_number', 'description', 'brand', 'package_size', 'group',
+            'period_from', 'period_to', 'days_in_period',
+            'beginning_inventory', 'orders_received', 'ending_inventory',
+            'raw_usage', 'usage', 'daily_rate', 'avg_daily_rate',
+            'discrepancy_flag', 'discrepancy_note'
+        ]
+        if rows:
+            df = pd.DataFrame(rows)
+            df = df[export_columns]
+        else:
+            df = pd.DataFrame(columns=export_columns)
+        output = io.StringIO()
+        df.to_csv(output, index=False)
+        output.seek(0)
+        filename = f'period_usage_{location}_{from_date}_to_{to_date}.csv'
+        file_bytes = io.BytesIO(output.getvalue().encode('utf-8'))
+        file_bytes.seek(0)
+        return send_file(file_bytes, as_attachment=True, download_name=filename, mimetype='text/csv')
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
@@ -1502,7 +2121,7 @@ def upload_invoice():
                 
                 # If sold as case (CS), multiply by case pack size
                 # EXCEPT for products marked as Case Count Type - keep those as case count
-                if pricing_unit == 'CS' and '/' in packing_size:
+                if pricing_unit == 'CS':
                     # Find the product and check if it's marked as Case Count Type
                     product_info = next((p for p in products_list if str(p['Product Number']) == product_num), None)
                     is_case_count = product_info and str(product_info.get('Case Count Type', 'No')).upper() == 'YES'
@@ -1520,9 +2139,9 @@ def upload_invoice():
                         print(f"Product {product_num}: Found in legacy CASE_COUNT_PRODUCTS list")
                     
                     if not is_case_count:
-                        # Extract the number before the slash (e.g., "6/4LB" -> 6)
+                        # Convert case qty to unit qty using package-size multiplier rules.
                         try:
-                            case_pack = int(packing_size.split('/')[0])
+                            case_pack = _parse_case_pack_multiplier(packing_size)
                             original_qty = qty
                             qty = qty * case_pack
                             print(f"✓ Product {product_num}: MULTIPLIED - {original_qty} cases × {case_pack} = {qty} units")
@@ -1726,6 +2345,229 @@ def calculate_official_order():
         })
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
+@app.route('/api/reports/estimated-vs-actual', methods=['POST'])
+def get_estimated_vs_actual_report():
+    """Compare forecasted inventory level vs actual inventory snapshot for a date."""
+    try:
+        data = request.get_json(silent=True) or {}
+        location = (data.get('location') or 'Kingsville').strip()
+        report_date_str = (data.get('date') or '').strip()
+        include_combined = bool(data.get('include_combined', False))
+        lookback_days = int(data.get('lookback_days', 56))
+
+        if not report_date_str:
+            return jsonify({'success': False, 'message': 'Date is required (YYYY-MM-DD).'}), 400
+
+        lookback_days = max(14, min(365, lookback_days))
+        report_date = datetime.strptime(report_date_str, '%Y-%m-%d').date()
+
+        location_inventory = inventory_data.get(location, {})
+        if report_date_str not in location_inventory:
+            return jsonify({
+                'success': False,
+                'message': f'No actual inventory submission found for {location} on {report_date_str}.'
+            }), 404
+
+        actual_inventory = {
+            str(k): float(v or 0)
+            for k, v in location_inventory.get(report_date_str, {}).items()
+        }
+        estimated_inventory, estimated_meta = _build_predicted_demand_map(location, report_date, lookback_days)
+
+        rows = []
+        estimated_total = 0.0
+        actual_total = 0.0
+        abs_variance_total = 0.0
+
+        for product in products_list:
+            product_num = str(product.get('Product Number', '')).strip()
+            if not product_num:
+                continue
+
+            estimated_qty = float(estimated_inventory.get(product_num, 0) or 0)
+            actual_qty = float(actual_inventory.get(product_num, 0) or 0)
+
+            if estimated_qty <= 0 and actual_qty <= 0:
+                continue
+
+            variance = round(actual_qty - estimated_qty, 2)
+            variance_pct = None
+            if estimated_qty > 0:
+                variance_pct = round((variance / estimated_qty) * 100.0, 1)
+
+            if abs(variance) < 0.01:
+                status = 'balanced'
+            elif variance > 0:
+                status = 'overstock'
+            else:
+                status = 'shortage'
+
+            estimated_total += estimated_qty
+            actual_total += actual_qty
+            abs_variance_total += abs(variance)
+
+            rows.append({
+                'product_number': product_num,
+                'description': product.get('Product Description', ''),
+                'brand': product.get('Product Brand', ''),
+                'group': product.get('Group Name', ''),
+                'package_size': product.get('Product Package Size', ''),
+                'estimated_qty': round(estimated_qty, 2),
+                'actual_qty': round(actual_qty, 2),
+                'variance': variance,
+                'variance_pct': variance_pct,
+                'status': status
+            })
+
+        total_variance = round(actual_total - estimated_total, 2)
+        accuracy_pct = 100.0
+        if estimated_total > 0:
+            accuracy_pct = max(0.0, 100.0 - ((abs_variance_total / estimated_total) * 100.0))
+
+        response = {
+            'success': True,
+            'location': location,
+            'date': report_date_str,
+            'lookback_days': lookback_days,
+            'estimated_source': 'recent weighted order history adjusted for same weekday trend',
+            'inventory_submission_found': True,
+            'summary': {
+                'estimated_total': round(estimated_total, 2),
+                'actual_total': round(actual_total, 2),
+                'variance_total': total_variance,
+                'accuracy_pct': round(accuracy_pct, 1),
+                'products_compared': len(rows),
+                'order_days_in_window': estimated_meta.get('order_days_in_window', 0)
+            },
+            'rows': rows
+        }
+
+        if include_combined:
+            combined_locations = ['Kingsville', 'Alice']
+            combined_payload = {
+                'enabled': True,
+                'date': report_date_str,
+                'lookback_days': lookback_days,
+                'locations': {},
+                'transfer_opportunities': []
+            }
+
+            missing_locations = []
+            location_maps = {}
+
+            for loc in combined_locations:
+                loc_inventory_data = inventory_data.get(loc, {})
+                if report_date_str not in loc_inventory_data:
+                    missing_locations.append(loc)
+                    continue
+
+                loc_actual = {
+                    str(k): float(v or 0)
+                    for k, v in loc_inventory_data.get(report_date_str, {}).items()
+                }
+                loc_estimated, _loc_meta = _build_predicted_demand_map(loc, report_date, lookback_days)
+
+                location_maps[loc] = {
+                    'actual': loc_actual,
+                    'estimated': loc_estimated
+                }
+
+            if missing_locations:
+                combined_payload['enabled'] = False
+                combined_payload['message'] = (
+                    'Combined transfer analysis needs both locations to have an inventory '
+                    f'submission on {report_date_str}. Missing: {", ".join(missing_locations)}.'
+                )
+            else:
+                for product in products_list:
+                    product_num = str(product.get('Product Number', '')).strip()
+                    if not product_num:
+                        continue
+
+                    k_actual = float(location_maps['Kingsville']['actual'].get(product_num, 0) or 0)
+                    a_actual = float(location_maps['Alice']['actual'].get(product_num, 0) or 0)
+                    k_est = float(location_maps['Kingsville']['estimated'].get(product_num, 0) or 0)
+                    a_est = float(location_maps['Alice']['estimated'].get(product_num, 0) or 0)
+
+                    k_surplus = max(0.0, k_actual - k_est)
+                    k_shortage = max(0.0, k_est - k_actual)
+                    a_surplus = max(0.0, a_actual - a_est)
+                    a_shortage = max(0.0, a_est - a_actual)
+
+                    transfer_qty = 0.0
+                    from_location = ''
+                    to_location = ''
+                    from_surplus = 0.0
+                    to_shortage = 0.0
+
+                    if k_surplus > 0 and a_shortage > 0:
+                        transfer_qty = min(k_surplus, a_shortage)
+                        from_location = 'Kingsville'
+                        to_location = 'Alice'
+                        from_surplus = k_surplus
+                        to_shortage = a_shortage
+                    elif a_surplus > 0 and k_shortage > 0:
+                        transfer_qty = min(a_surplus, k_shortage)
+                        from_location = 'Alice'
+                        to_location = 'Kingsville'
+                        from_surplus = a_surplus
+                        to_shortage = k_shortage
+
+                    if transfer_qty <= 0:
+                        continue
+
+                    combined_payload['transfer_opportunities'].append({
+                        'from_location': from_location,
+                        'to_location': to_location,
+                        'product_number': product_num,
+                        'description': product.get('Product Description', ''),
+                        'group': product.get('Group Name', ''),
+                        'suggested_transfer_qty': round(transfer_qty, 2),
+                        'from_surplus': round(from_surplus, 2),
+                        'to_shortage': round(to_shortage, 2),
+                        'kingsville_actual': round(k_actual, 2),
+                        'kingsville_estimated': round(k_est, 2),
+                        'alice_actual': round(a_actual, 2),
+                        'alice_estimated': round(a_est, 2)
+                    })
+
+                combined_payload['transfer_opportunities'].sort(
+                    key=lambda x: x.get('suggested_transfer_qty', 0),
+                    reverse=True
+                )
+
+                for loc in combined_locations:
+                    loc_actual = location_maps[loc]['actual']
+                    loc_est = location_maps[loc]['estimated']
+                    loc_actual_total = 0.0
+                    loc_est_total = 0.0
+
+                    for product in products_list:
+                        product_num = str(product.get('Product Number', '')).strip()
+                        if not product_num:
+                            continue
+                        loc_actual_total += float(loc_actual.get(product_num, 0) or 0)
+                        loc_est_total += float(loc_est.get(product_num, 0) or 0)
+
+                    combined_payload['locations'][loc] = {
+                        'estimated_total': round(loc_est_total, 2),
+                        'actual_total': round(loc_actual_total, 2),
+                        'variance_total': round(loc_actual_total - loc_est_total, 2)
+                    }
+
+                combined_payload['total_opportunities'] = len(combined_payload['transfer_opportunities'])
+                combined_payload['total_suggested_transfer_qty'] = round(
+                    sum(item.get('suggested_transfer_qty', 0) for item in combined_payload['transfer_opportunities']),
+                    2
+                )
+
+            response['combined'] = combined_payload
+
+        return jsonify(response)
+    except ValueError:
+        return jsonify({'success': False, 'message': 'Invalid date format. Use YYYY-MM-DD.'}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 @app.route('/api/orders/list', methods=['GET'])
@@ -1863,6 +2705,7 @@ def forecast_orders():
 
             current_inventory = float(latest_inventory.get(product_num, 0) or 0)
             recommended_order = round(max(0.0, predicted_demand - current_inventory), 2)
+            recommended_order_rounded = int(math.ceil(recommended_order)) if recommended_order > 0 else 0
 
             if predicted_demand <= 0:
                 risk_level = 'low'
@@ -1890,6 +2733,7 @@ def forecast_orders():
                 'predicted_demand': predicted_demand,
                 'current_inventory': round(current_inventory, 2),
                 'recommended_order': recommended_order,
+                'recommended_order_rounded': recommended_order_rounded,
                 'risk_level': risk_level,
                 'confidence': confidence,
                 'history_events': event_count,
@@ -1897,6 +2741,7 @@ def forecast_orders():
             })
 
         total_recommended = round(sum(item['recommended_order'] for item in results), 2)
+        total_recommended_rounded = int(sum(item.get('recommended_order_rounded', 0) for item in results))
         high_risk_count = sum(1 for item in results if item['risk_level'] == 'high')
         products_with_history = sum(1 for item in results if item['history_events'] > 0)
         products_with_weekday_history = sum(1 for item in results if item['weekday_events'] > 0)
@@ -1952,6 +2797,7 @@ def forecast_orders():
             'latest_inventory_date': latest_inventory_date,
             'total_products': len(results),
             'total_recommended_order': total_recommended,
+            'total_recommended_order_rounded': total_recommended_rounded,
             'high_risk_products': high_risk_count,
             'data_health': data_health,
             'results': results
@@ -1962,337 +2808,8 @@ def forecast_orders():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 
-@app.route('/api/product-mix/process', methods=['POST'])
-def process_product_mix():
-    """Process Product Mix file in a standalone workflow (no inventory/order persistence)."""
-    try:
-        if 'file' not in request.files:
-            return jsonify({'success': False, 'message': 'No file uploaded.'}), 400
-
-        file = request.files['file']
-        if not file or file.filename == '':
-            return jsonify({'success': False, 'message': 'No file selected.'}), 400
-
-        filename = (file.filename or '').lower()
-        if not filename.endswith(('.xlsx', '.xls', '.csv')):
-            return jsonify({'success': False, 'message': 'Please upload an Excel (.xlsx/.xls) or CSV file.'}), 400
-
-        if filename.endswith('.csv'):
-            df = pd.read_csv(file)
-        else:
-            requested_sheet = (request.form.get('sheet_name') or 'Selected levels').strip()
-            try:
-                df = pd.read_excel(file, sheet_name=requested_sheet)
-            except ValueError:
-                file.seek(0)
-                df = pd.read_excel(file)
-
-        result = _compute_product_mix_results(df)
-
-        return jsonify({
-            'success': True,
-            'message': 'Product Mix processed successfully.',
-            'source_file': file.filename,
-            'rows_read': int(len(df.index)),
-            'sheet_used': request.form.get('sheet_name') or 'Selected levels',
-            **result
-        })
-    except ValueError as e:
-        return jsonify({'success': False, 'message': str(e)}), 400
-    except Exception as e:
-        return jsonify({'success': False, 'message': f'Error processing Product Mix file: {str(e)}'}), 500
-
-
-@app.route('/api/inventory/upload', methods=['POST'])
-def upload_inventory():
-    """Upload inventory CSV for a location, supporting single-date or multi-date rows."""
-    try:
-        if 'file' not in request.files:
-            return jsonify({'success': False, 'message': 'No file uploaded'})
-        
-        file = request.files['file']
-        location = request.form.get('location', 'Kingsville')
-        inventory_date = (request.form.get('inventory_date') or '').strip()
-        
-        if file.filename == '':
-            return jsonify({'success': False, 'message': 'No file selected'})
-        
-        if not file.filename.endswith('.csv'):
-            return jsonify({'success': False, 'message': 'File must be a CSV'})
-        
-        # Read and parse CSV
-        df = pd.read_csv(file)
-        
-        # Check for required columns (flexible column name matching)
-        possible_product_cols = ['Product Number', 'Product #', 'ProductNumber', 'product_number', 'SKU']
-        possible_product_name_cols = ['Product Name', 'Product Description', 'Description', 'Name', 'product_name', 'description']
-        possible_quantity_cols = ['Quantity', 'Qty', 'Count', 'quantity', 'qty', 'count']
-        possible_date_cols = ['Inventory Date', 'Date', 'inventory_date', 'inventory date', 'Count Date', 'count_date']
-        
-        product_col = None
-        product_name_col = None
-        quantity_col = None
-        date_col = None
-        
-        for col in df.columns:
-            if col in possible_product_cols:
-                product_col = col
-            if col in possible_product_name_cols:
-                product_name_col = col
-            if col in possible_quantity_cols:
-                quantity_col = col
-            if col in possible_date_cols:
-                date_col = col
-        
-        if not product_col or not quantity_col:
-            return jsonify({
-                'success': False, 
-                'message': f'CSV must contain Product Number and Quantity columns. Found columns: {", ".join(df.columns)}'
-            })
-
-        if not date_col and not inventory_date:
-            return jsonify({
-                'success': False,
-                'message': 'Provide an inventory date or include an Inventory Date column in the CSV.'
-            })
-
-        def normalize_date(value):
-            if value is None:
-                return None
-            text = str(value).strip()
-            if not text or text.lower() in ['nan', 'nat', 'none', 'null']:
-                return None
-
-            parsed = pd.to_datetime(text, errors='coerce')
-            if pd.isna(parsed):
-                return None
-
-            return parsed.strftime('%Y-%m-%d')
-
-        default_date = normalize_date(inventory_date)
-        if inventory_date and not default_date:
-            return jsonify({'success': False, 'message': 'Invalid inventory date. Use YYYY-MM-DD or a valid date.'})
-        
-        # Parse inventory data
-        inventories_by_date = {}
-        matched_products = 0
-        unmatched_products = []
-        invalid_date_rows = 0
-
-        valid_product_numbers = {str(p.get('Product Number', '')) for p in products_list}
-        
-        for _, row in df.iterrows():
-            product_num = str(row.get(product_col, '')).strip()
-
-            row_date = default_date
-            if date_col:
-                parsed_row_date = normalize_date(row.get(date_col))
-                if parsed_row_date:
-                    row_date = parsed_row_date
-
-            if not row_date:
-                invalid_date_rows += 1
-                continue
-
-            try:
-                qty_value = row.get(quantity_col, '')
-                # Treat empty/blank/dash as 0
-                if qty_value == '' or pd.isna(qty_value) or str(qty_value).strip() in ['-', '_', 'N/A', 'n/a', 'NA']:
-                    quantity = 0
-                else:
-                    # Remove any whitespace and try to convert
-                    quantity = float(str(qty_value).strip())
-            except (ValueError, TypeError):
-                quantity = 0
-            
-            if product_num and quantity >= 0:
-                # Check if product exists in product list
-                product_exists = product_num in valid_product_numbers
-                
-                if product_exists:
-                    if row_date not in inventories_by_date:
-                        inventories_by_date[row_date] = {}
-                    inventories_by_date[row_date][product_num] = quantity
-                    matched_products += 1
-                else:
-                    unmatched_products.append(product_num)
-
-        if not inventories_by_date:
-            return jsonify({
-                'success': False,
-                'message': 'No valid inventory rows found. Ensure dates are valid and product numbers exist in your product list.'
-            })
-        
-        # Store inventory data
-        if location not in inventory_data:
-            inventory_data[location] = {}
-
-        for save_date, inventory_map in inventories_by_date.items():
-            inventory_data[location][save_date] = inventory_map
-        
-        print(f"Inventory saved - Location: {location}, Dates: {len(inventories_by_date)}, Matched Rows: {matched_products}")
-        
-        # Save to database
-        save_inventory_database()
-        
-        # Save uploaded file as backup
-        upload_backup_dir = os.path.join(backup_dir, 'inventory_uploads')
-        os.makedirs(upload_backup_dir, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        if len(inventories_by_date) == 1:
-            only_date = next(iter(inventories_by_date.keys()))
-            backup_filename = f'inventory_{location}_{only_date}_{timestamp}.csv'
-        else:
-            backup_filename = f'inventory_{location}_multi_{timestamp}.csv'
-        backup_path = os.path.join(upload_backup_dir, backup_filename)
-        df.to_csv(backup_path, index=False)
-        
-        total_items = sum(len(inv) for inv in inventories_by_date.values())
-        message = f'Inventory uploaded successfully! Saved {len(inventories_by_date)} date(s) with {matched_products} matched row(s).'
-        if unmatched_products:
-            message += f' {len(unmatched_products)} products not found in product list.'
-        if invalid_date_rows > 0:
-            message += f' {invalid_date_rows} row(s) skipped due to missing/invalid date.'
-        
-        return jsonify({
-            'success': True,
-            'message': message,
-            'matched_count': matched_products,
-            'unmatched_count': len(unmatched_products),
-            'unmatched_products': unmatched_products[:10],  # Return first 10 unmatched
-            'total_items': total_items,
-            'saved_dates_count': len(inventories_by_date),
-            'saved_dates': sorted(list(inventories_by_date.keys())),
-            'invalid_date_rows': invalid_date_rows
-        })
-    except Exception as e:
-        return jsonify({'success': False, 'message': f'Error uploading inventory: {str(e)}'})
-
-
-@app.route('/api/inventory/sample-csv', methods=['GET'])
-def download_sample_inventory_csv():
-    """Generate and download a sample inventory CSV supporting multi-date upload."""
-    try:
-        # Create sample data in the same order as displayed in Enter Inventory
-        rows = []
-        default_date = datetime.now().strftime('%Y-%m-%d')
-        
-        for product in products_list:
-            rows.append({
-                'Inventory Date': default_date,
-                'Product #': product.get('Product Number', ''),
-                'Product Name': product.get('Product Description', ''),
-                'Quantity': ''  # Empty quantity for user to fill in
-            })
-        
-        # Create DataFrame
-        df = pd.DataFrame(rows)
-        
-        # Save to exports folder
-        filename = 'sample_inventory_template.csv'
-        filepath = os.path.join(export_dir, filename)
-        df.to_csv(filepath, index=False)
-        
-        return send_file(filepath, as_attachment=True, download_name=filename)
-    except Exception as e:
-        return jsonify({'success': False, 'message': f'Error generating sample CSV: {str(e)}'})
-
-
-@app.route('/api/ai/help', methods=['POST'])
-def ai_help():
-    """AI assistant endpoint for in-app help and guidance"""
-    try:
-        data = request.get_json(silent=True) or {}
-        user_message = (data.get('message') or '').strip()
-        location = (data.get('location') or '').strip()
-        inventory_date = (data.get('inventory_date') or '').strip()
-        active_tab = (data.get('active_tab') or '').strip()
-
-        if not user_message:
-            return jsonify({'success': False, 'message': 'Please enter a question first.'}), 400
-
-        if len(user_message) > 2000:
-            return jsonify({'success': False, 'message': 'Please keep your question under 2000 characters.'}), 400
-
-        api_key = os.getenv('OPENAI_API_KEY')
-        if not api_key:
-            return jsonify({
-                'success': False,
-                'message': 'AI Help is not configured yet. Set OPENAI_API_KEY as an environment variable on the server.'
-            }), 503
-
-        model = os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
-
-        product_count = len(products_list)
-        locations = list(inventory_data.keys()) if inventory_data else []
-        tab_context = active_tab if active_tab else 'unknown'
-
-        system_prompt = (
-            "You are a concise assistant embedded in an Inventory Control web app. "
-            "Only provide operational help for this app: inventory entry, orders, product management, "
-            "reports, CSV uploads, invoice imports, and troubleshooting data mismatches. "
-            "Do not invent buttons/routes that do not exist. "
-            "If unsure, say what to check next in the UI. Keep responses under 8 bullet points."
-        )
-
-        app_context = (
-            f"App context: products={product_count}, known_locations={locations}, "
-            f"selected_location={location or 'not provided'}, inventory_date={inventory_date or 'not provided'}, "
-            f"active_tab={tab_context}."
-        )
-
-        payload = {
-            'model': model,
-            'temperature': 0.2,
-            'messages': [
-                {'role': 'system', 'content': system_prompt},
-                {'role': 'user', 'content': app_context + "\n\nUser question: " + user_message}
-            ]
-        }
-
-        req = urllib.request.Request(
-            'https://api.openai.com/v1/chat/completions',
-            data=json.dumps(payload).encode('utf-8'),
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json'
-            },
-            method='POST'
-        )
-
-        with urllib.request.urlopen(req, timeout=35) as response:
-            result = json.loads(response.read().decode('utf-8'))
-
-        reply = (
-            result.get('choices', [{}])[0]
-            .get('message', {})
-            .get('content', '')
-            .strip()
-        )
-
-        if not reply:
-            return jsonify({'success': False, 'message': 'AI returned an empty response. Please try again.'}), 502
-
-        return jsonify({'success': True, 'reply': reply})
-
-    except urllib.error.HTTPError as e:
-        error_body = ''
-        try:
-            error_body = e.read().decode('utf-8', errors='ignore')
-        except Exception:
-            error_body = ''
-
-        return jsonify({
-            'success': False,
-            'message': f'AI service error ({e.code}). Please verify OPENAI_API_KEY and model settings.',
-            'details': error_body[:500]
-        }), 502
-    except Exception as e:
-        return jsonify({'success': False, 'message': f'Error getting AI help: {str(e)}'}), 500
-
-
-@app.route('/api/ai/transfer-analysis', methods=['POST'])
-def ai_transfer_analysis():
+@app.route('/api/transfers/analyze', methods=['POST'])
+def analyze_transfers():
     """Suggest inventory transfers between two locations using latest inventory and recent order demand."""
     try:
         data = request.get_json(silent=True) or {}
@@ -2306,10 +2823,7 @@ def ai_transfer_analysis():
         if location_a == location_b:
             return jsonify({'success': False, 'message': 'Choose two different locations.'}), 400
 
-        if lookback_days < 14:
-            lookback_days = 14
-        if lookback_days > 365:
-            lookback_days = 365
+        lookback_days = max(14, min(365, lookback_days))
 
         target_date = datetime.strptime(as_of_date_str, '%Y-%m-%d').date()
         start_date = target_date - timedelta(days=lookback_days)
@@ -2320,6 +2834,7 @@ def ai_transfer_analysis():
             latest_date = None
             latest_map = {}
             inv_candidates = []
+
             for inv_date_str in location_inventory.keys():
                 try:
                     inv_date = datetime.strptime(inv_date_str, '%Y-%m-%d').date()
@@ -2332,6 +2847,7 @@ def ai_transfer_analysis():
                 inv_candidates.sort(key=lambda x: x[0])
                 latest_date = inv_candidates[-1][1]
                 latest_map = location_inventory.get(latest_date, {})
+
             return latest_date, latest_map
 
         def build_predicted_demand_map(location_name):
@@ -2359,6 +2875,7 @@ def ai_transfer_analysis():
                     })
 
             predicted = {}
+
             for product in products_list:
                 product_num = str(product.get('Product Number', ''))
                 if not product_num:
@@ -2468,6 +2985,380 @@ def ai_transfer_analysis():
         return jsonify({'success': False, 'message': f'Error generating transfer analysis: {str(e)}'}), 500
 
 
+# ---------------------------------------------------------------------------
+# ML Trend Analysis endpoint
+# ---------------------------------------------------------------------------
+# POST /api/ml/trends
+# Body: { "location": "Kingsville", "lookback_days": 90 }
+#
+# Reads the orders and inventory databases, runs linear regression per product,
+# and returns:
+#   - trend direction (increasing / decreasing / stable) per product
+#   - slope_per_week: how many units/cases the demand is changing each week
+#   - r2: how well the straight-line model fits (0=noise, 1=perfect fit)
+#   - predicted_next_order: ML projection for the next order quantity
+#   - volatility: how erratic the ordering pattern is
+#   - dow_averages: average demand broken down by day of the week
+#   - busiest_day: which weekday typically drives the highest orders
+#   - price_trends: cost drift per product (rising/falling/stable)
+#   - summary: aggregate counts across all products
+# ---------------------------------------------------------------------------
+@app.route('/api/ml/trends', methods=['POST'])
+def ml_trends():
+    """Run ML trend analysis for a location and return per-product insights."""
+    try:
+        data = request.get_json(silent=True) or {}
+        location = (data.get('location') or '').strip()
+        # How far back to look — default 90 days, minimum 14, maximum 365
+        lookback_days = int(data.get('lookback_days', 90))
+
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required'}), 400
+
+        # Clamp to sensible range
+        lookback_days = max(14, min(365, lookback_days))
+
+        # Call the ML module, passing all global data stores from app.py
+        result = analyze_product_trends(
+            order_data=order_data,           # all uploaded order CSVs
+            inventory_data=inventory_data,   # all uploaded inventory snapshots
+            products_list=products_list,     # product catalog (names, brands, groups)
+            location=location,
+            lookback_days=lookback_days,
+            order_price_log=order_price_log  # price observations from order CSVs
+        )
+
+        result['success'] = True
+        return jsonify(result)
+
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# POST /api/ml/order-impact
+# Body: { "location": "Kingsville", "lookback_days": 90, "days_to_next_count": 6 }
+#
+# Pairs consecutive inventory snapshots with orders received between them to compute:
+#   - avg_daily_rate: how fast each product is consumed (work week Sun-Sat)
+#   - projected_on_hand_after_order: current stock + predicted next order (OLS)
+#   - projected_remaining_at_count: estimated stock at next Sunday count
+#   - burn_down_days: how many days until the item runs out at current usage rate
+# ---------------------------------------------------------------------------
+@app.route('/api/ml/order-impact', methods=['POST'])
+def ml_order_impact():
+    """Analyze order impact: per-product consumption rates and post-order stock projections."""
+    try:
+        data = request.get_json(silent=True) or {}
+        location           = (data.get('location') or '').strip()
+        lookback_days      = int(data.get('lookback_days', 90))
+        days_to_next_count = int(data.get('days_to_next_count', 7))
+
+        if not location:
+            return jsonify({'success': False, 'message': 'Location is required'}), 400
+
+        lookback_days      = max(14, min(365, lookback_days))
+        days_to_next_count = max(1,  min(30,  days_to_next_count))
+
+        result = analyze_order_impact(
+            order_data=order_data,
+            inventory_data=inventory_data,
+            products_list=products_list,
+            location=location,
+            lookback_days=lookback_days,
+            days_to_next_count=days_to_next_count,
+        )
+
+        result['success'] = True
+        return jsonify(result)
+
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/inventory/upload', methods=['POST'])
+def upload_inventory():
+    """Upload inventory CSV for a location, supporting single-date or multi-date rows."""
+    try:
+        if 'file' not in request.files:
+            return jsonify({'success': False, 'message': 'No file uploaded'})
+        
+        file = request.files['file']
+        location = request.form.get('location', 'Kingsville')
+        inventory_date = (request.form.get('inventory_date') or '').strip()
+        
+        if file.filename == '':
+            return jsonify({'success': False, 'message': 'No file selected'})
+        
+        if not file.filename.endswith('.csv'):
+            return jsonify({'success': False, 'message': 'File must be a CSV'})
+        
+        def normalize_date(value):
+            if value is None:
+                return None
+            text = str(value).strip()
+            if not text or text.lower() in ['nan', 'nat', 'none', 'null']:
+                return None
+
+            parsed = pd.to_datetime(text, errors='coerce')
+            if pd.isna(parsed):
+                return None
+
+            return parsed.strftime('%Y-%m-%d')
+
+        def parse_quantity(value):
+            if value == '' or pd.isna(value) or str(value).strip() in ['-', '_', 'N/A', 'n/a', 'NA']:
+                return 0.0
+            try:
+                return float(str(value).strip())
+            except (ValueError, TypeError):
+                return 0.0
+
+        def detect_wide_inventory_layout(raw_df):
+            if raw_df.shape[0] < 3 or raw_df.shape[1] < 3:
+                return None
+
+            product_labels = ['product #', 'product number', 'productnumber', 'sku']
+            product_name_labels = ['product name', 'product description', 'description', 'name', 'product_name']
+
+            max_header_row = min(4, raw_df.shape[0])
+            for header_row_idx in range(max_header_row):
+                row_values = [str(v).strip().lower() for v in raw_df.iloc[header_row_idx].tolist()]
+                if len(row_values) < 2:
+                    continue
+
+                product_ok = row_values[0] in product_labels
+                product_name_ok = row_values[1] in product_name_labels
+                if not (product_ok and product_name_ok):
+                    continue
+
+                for date_row_idx in range(header_row_idx):
+                    first_date_col_idx = None
+                    for col_idx in range(2, raw_df.shape[1]):
+                        if normalize_date(raw_df.iat[date_row_idx, col_idx]):
+                            first_date_col_idx = col_idx
+                            break
+
+                    if first_date_col_idx is not None:
+                        return {
+                            'header_row_idx': header_row_idx,
+                            'date_row_idx': date_row_idx,
+                            'first_date_col_idx': first_date_col_idx
+                        }
+
+            return None
+
+        def is_wide_inventory_format(raw_df):
+            return detect_wide_inventory_layout(raw_df) is not None
+
+        def parse_wide_inventory(raw_df, valid_product_numbers):
+            inventories_by_date = {}
+            matched_products = 0
+            unmatched_products = []
+            invalid_date_rows = 0
+
+            layout = detect_wide_inventory_layout(raw_df)
+            if not layout:
+                return inventories_by_date, matched_products, unmatched_products, invalid_date_rows
+
+            date_columns = []
+            for col_idx in range(layout['first_date_col_idx'], raw_df.shape[1]):
+                parsed_date = normalize_date(raw_df.iat[layout['date_row_idx'], col_idx])
+                if parsed_date:
+                    date_columns.append((col_idx, parsed_date))
+
+            if not date_columns:
+                return inventories_by_date, matched_products, unmatched_products, invalid_date_rows
+
+            for row_idx in range(layout['header_row_idx'] + 1, raw_df.shape[0]):
+                product_num = str(raw_df.iat[row_idx, 0] if raw_df.shape[1] > 0 else '').strip()
+                if not product_num or product_num.lower() in ['nan', 'none', 'null']:
+                    continue
+
+                if product_num not in valid_product_numbers:
+                    unmatched_products.append(product_num)
+                    continue
+
+                for col_idx, row_date in date_columns:
+                    quantity = parse_quantity(raw_df.iat[row_idx, col_idx])
+                    if row_date not in inventories_by_date:
+                        inventories_by_date[row_date] = {}
+                    inventories_by_date[row_date][product_num] = quantity
+                    matched_products += 1
+
+            inventories_by_date = {k: v for k, v in inventories_by_date.items() if v}
+            return inventories_by_date, matched_products, unmatched_products, invalid_date_rows
+
+        # Read and parse CSV
+        raw_df = pd.read_csv(file, header=None)
+
+        valid_product_numbers = {str(p.get('Product Number', '')) for p in products_list}
+
+        is_wide_format = is_wide_inventory_format(raw_df)
+
+        if is_wide_format:
+            inventories_by_date, matched_products, unmatched_products, invalid_date_rows = parse_wide_inventory(raw_df, valid_product_numbers)
+            df = raw_df
+        else:
+            df = pd.read_csv(file)
+
+        if not is_wide_format:
+            # Check for required columns (flexible column name matching)
+            possible_product_cols = ['Product Number', 'Product #', 'ProductNumber', 'product_number', 'SKU']
+            possible_product_name_cols = ['Product Name', 'Product Description', 'Description', 'Name', 'product_name', 'description']
+            possible_quantity_cols = ['Quantity', 'Qty', 'Count', 'quantity', 'qty', 'count']
+            possible_date_cols = ['Inventory Date', 'Date', 'inventory_date', 'inventory date', 'Count Date', 'count_date']
+
+            product_col = None
+            product_name_col = None
+            quantity_col = None
+            date_col = None
+
+            for col in df.columns:
+                if col in possible_product_cols:
+                    product_col = col
+                if col in possible_product_name_cols:
+                    product_name_col = col
+                if col in possible_quantity_cols:
+                    quantity_col = col
+                if col in possible_date_cols:
+                    date_col = col
+
+            if product_col is None or quantity_col is None:
+                return jsonify({
+                    'success': False,
+                    'message': f'CSV must contain Product Number and Quantity columns. Found columns: {", ".join(map(str, df.columns))}'
+                })
+
+            if date_col is None and not inventory_date:
+                return jsonify({
+                    'success': False,
+                    'message': 'Provide an inventory date or include an Inventory Date column in the CSV.'
+                })
+
+        default_date = normalize_date(inventory_date)
+        if inventory_date and not default_date:
+            return jsonify({'success': False, 'message': 'Invalid inventory date. Use YYYY-MM-DD or a valid date.'})
+
+        if not is_wide_format:
+            # Parse inventory data
+            inventories_by_date = {}
+            matched_products = 0
+            unmatched_products = []
+            invalid_date_rows = 0
+
+            for _, row in df.iterrows():
+                product_num = str(row.get(product_col, '')).strip()
+
+                row_date = default_date
+                if date_col:
+                    parsed_row_date = normalize_date(row.get(date_col))
+                    if parsed_row_date:
+                        row_date = parsed_row_date
+
+                if not row_date:
+                    invalid_date_rows += 1
+                    continue
+
+                quantity = parse_quantity(row.get(quantity_col, ''))
+
+                if product_num and quantity >= 0:
+                    product_exists = product_num in valid_product_numbers
+
+                    if product_exists:
+                        if row_date not in inventories_by_date:
+                            inventories_by_date[row_date] = {}
+                        inventories_by_date[row_date][product_num] = quantity
+                        matched_products += 1
+                    else:
+                        unmatched_products.append(product_num)
+
+        if not inventories_by_date:
+            return jsonify({
+                'success': False,
+                'message': 'No valid inventory rows found. Ensure dates are valid and product numbers exist in your product list.'
+            })
+        
+        # Store inventory data
+        if location not in inventory_data:
+            inventory_data[location] = {}
+
+        for save_date, inventory_map in inventories_by_date.items():
+            inventory_data[location][save_date] = inventory_map
+        
+        print(f"Inventory saved - Location: {location}, Dates: {len(inventories_by_date)}, Matched Rows: {matched_products}")
+        
+        # Save to database
+        save_inventory_database()
+        
+        # Save uploaded file as backup
+        upload_backup_dir = os.path.join(backup_dir, 'inventory_uploads')
+        os.makedirs(upload_backup_dir, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        if len(inventories_by_date) == 1:
+            only_date = next(iter(inventories_by_date.keys()))
+            backup_filename = f'inventory_{location}_{only_date}_{timestamp}.csv'
+        else:
+            backup_filename = f'inventory_{location}_multi_{timestamp}.csv'
+        backup_path = os.path.join(upload_backup_dir, backup_filename)
+        df.to_csv(backup_path, index=False)
+        
+        total_items = sum(len(inv) for inv in inventories_by_date.values())
+        message = f'Inventory uploaded successfully! Saved {len(inventories_by_date)} date(s) with {matched_products} matched row(s).'
+        if unmatched_products:
+            message += f' {len(unmatched_products)} products not found in product list.'
+        if invalid_date_rows > 0:
+            message += f' {invalid_date_rows} row(s) skipped due to missing/invalid date.'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'matched_count': matched_products,
+            'unmatched_count': len(unmatched_products),
+            'unmatched_products': unmatched_products[:10],  # Return first 10 unmatched
+            'total_items': total_items,
+            'saved_dates_count': len(inventories_by_date),
+            'saved_dates': sorted(list(inventories_by_date.keys())),
+            'invalid_date_rows': invalid_date_rows
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error uploading inventory: {str(e)}'})
+
+
+@app.route('/api/inventory/sample-csv', methods=['GET'])
+def download_sample_inventory_csv():
+    """Generate and download a sample inventory CSV supporting multi-date upload."""
+    try:
+        today = datetime.now().date()
+        starter_dates = [
+            (today - timedelta(days=14)).strftime('%Y-%m-%d'),
+            (today - timedelta(days=7)).strftime('%Y-%m-%d'),
+            today.strftime('%Y-%m-%d')
+        ]
+
+        rows = [
+            ['', '', ''] + starter_dates,
+            ['Product #', 'Product Name', 'Quantity'] + ['' for _ in starter_dates]
+        ]
+
+        for product in products_list:
+            rows.append([
+                product.get('Product Number', ''),
+                product.get('Product Description', ''),
+                ''
+            ] + ['' for _ in starter_dates])
+
+        df = pd.DataFrame(rows)
+        
+        # Save to exports folder
+        filename = 'sample_inventory_template.csv'
+        filepath = os.path.join(export_dir, filename)
+        df.to_csv(filepath, index=False)
+        
+        return send_file(filepath, as_attachment=True, download_name=filename)
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error generating sample CSV: {str(e)}'})
+
+
 @app.route('/favicon.ico')
 def favicon():
     """Return empty response for favicon to prevent 404 errors"""
@@ -2479,7 +3370,7 @@ HTML_TEMPLATE = '''
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Inventory Control System</title>
+    <title>Inventory Control 3</title>
     <style>
         * {
             margin: 0;
@@ -3310,23 +4201,37 @@ HTML_TEMPLATE = '''
             font-size: 1em;
         }
     </style>
+        <style>
+            .report-collapsible { margin-bottom: 30px; border-radius: 10px; overflow: hidden; }
+            .report-collapsible-header {
+                display: flex; justify-content: space-between; align-items: center;
+                padding: 16px 20px; cursor: pointer; user-select: none;
+            }
+            .report-collapsible-header:hover { filter: brightness(0.95); }
+            .report-collapsible-body { padding: 20px; }
+            .report-chevron { display: inline-block; transition: transform 0.25s ease; font-style: normal; }
+            .report-chevron.open { transform: rotate(180deg); }
+        </style>
+    </head>
+
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>&#127978; Inventory Control System</h1>
+            <h1>&#127978; Inventory Control 3</h1>
             <p>Multi-Location Inventory Management</p>
         </div>
         
         <div class="tabs">
             <button class="tab active" onclick="showTab('inventory', event)">Enter Inventory</button>
             <button class="tab" onclick="showTab('saved', event)">Saved Inventories</button>
+            <button class="tab" onclick="showTab('estimate', event)">Estimated vs Actual</button>
             <button class="tab" onclick="showTab('orders', event)">Orders</button>
             <button class="tab" onclick="showTab('products', event)">Manage Products</button>
             <button class="tab" onclick="showTab('forecast', event)">Forecast</button>
             <button class="tab" onclick="showTab('reports', event)">Reports</button>
-            <button class="tab" onclick="showTab('productmix', event)">Product Mix</button>
-            <button class="tab" onclick="showTab('aihelp', event)">AI Help</button>
+            <button class="tab" onclick="showTab('analytics', event)">&#129302; Analytics</button>
+            <button class="tab" onclick="showTab('usagehistory', event)">&#128200; Usage History</button>
         </div>
         
         <!-- Enter Inventory Tab -->
@@ -3381,16 +4286,6 @@ HTML_TEMPLATE = '''
                 </div>
             </div>
 
-            <div style="background: #f8f9fa; border: 2px solid #dee2e6; border-radius: 10px; padding: 15px; margin: 15px 0;">
-                <h3 style="margin-top: 0; margin-bottom: 10px;">&#128203; Bulk Inventory Paste</h3>
-                <p style="margin: 0 0 10px 0; color: #6c757d;">Paste lines in this format: <strong>Product Number,Quantity</strong> (also supports tab-separated).</p>
-                <textarea id="bulkInventoryInput" style="width: 100%; min-height: 110px; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px; font-family: monospace; font-size: 0.95em; resize: vertical;" placeholder="12345,10\n67890,7.5\n11111,0"></textarea>
-                <div style="margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap;">
-                    <button class="btn btn-secondary" onclick="applyBulkInventory()">Apply Bulk Input</button>
-                    <button class="btn btn-secondary" onclick="clearBulkInventoryInput()">Clear Bulk Input</button>
-                </div>
-            </div>
-            
             <div style="text-align: center; margin: 20px 0;">
                 <button class="btn btn-primary" onclick="saveInventory()">&#128190; Save Inventory</button>
                 <button class="btn btn-secondary" onclick="loadInventory()">&#128194; Load Inventory</button>
@@ -3439,8 +4334,8 @@ HTML_TEMPLATE = '''
                 </div>
                 
                 <div style="margin-bottom: 15px;">
-                    <label for="uploadInventoryCSV" class="btn btn-primary" style="cursor: pointer; display: inline-block;">&#128193; Select CSV File</label>
-                    <input type="file" id="uploadInventoryCSV" accept=".csv" style="display: none;" onchange="uploadInventoryCSV()">
+                    <label for="uploadInventoryCSV" class="btn btn-primary" style="cursor: pointer; display: inline-block;">&#128193; Select CSV File(s)</label>
+                    <input type="file" id="uploadInventoryCSV" accept=".csv" multiple style="display: none;" onchange="uploadInventoryCSV()">
                     <a href="/api/inventory/sample-csv" class="btn btn-success" style="display: inline-block; text-decoration: none; margin-left: 10px;">&#11015; Download Sample Template</a>
                     <span id="selectedFileName" style="margin-left: 15px; color: #6c757d; font-style: italic;"></span>
                 </div>
@@ -3450,19 +4345,19 @@ HTML_TEMPLATE = '''
                 <details style="margin-top: 15px;">
                     <summary style="cursor: pointer; font-weight: 600; color: #667eea;">&#8505; CSV Format Requirements</summary>
                     <div style="margin-top: 10px; padding: 15px; background: white; border-radius: 5px;">
-                        <p style="margin: 5px 0;"><strong>Required columns:</strong></p>
+                        <p style="margin: 5px 0;"><strong>Wide spreadsheet format:</strong></p>
                         <ul style="margin: 10px 0; padding-left: 20px;">
-                            <li><strong>Product Number</strong> (or Product #, ProductNumber, SKU) - Required</li>
-                            <li><strong>Quantity</strong> (or Qty, Count) - Required</li>
-                            <li><strong>Inventory Date</strong> (or Date) - Optional per row, required if date field above is empty</li>
-                            <li><strong>Product Name</strong> (or Description, Name) - Optional</li>
+                            <li><strong>Row 1:</strong> starting at column D, each cell is an inventory date</li>
+                            <li><strong>Row 2:</strong> A = Product #, B = Product Name, C = Quantity, D+ = date columns</li>
+                            <li><strong>Rows 3+:</strong> one product per row, quantities entered under each date column</li>
+                            <li><strong>Column A</strong> must match a product number in your product list</li>
                         </ul>
-                        <p style="margin: 10px 0;"><strong>Example CSV (multi-date):</strong></p>
-                        <pre style="background: #f8f9fa; padding: 10px; border-radius: 5px; overflow-x: auto;">Inventory Date,Product #,Product Name,Quantity
-2026-03-01,12345,Coca-Cola 12oz,10
-2026-03-01,67890,Pepsi 20oz,25
-2026-03-02,12345,Coca-Cola 12oz,8</pre>
-                        <p style="margin: 5px 0; font-size: 0.9em;"><em>Note: If all rows are for one day, you can still use the date picker above and omit Inventory Date in CSV.</em></p>
+                        <p style="margin: 10px 0;"><strong>Example CSV (wide multi-date):</strong></p>
+                        <pre style="background: #f8f9fa; padding: 10px; border-radius: 5px; overflow-x: auto;">,,,2026-03-09,2026-03-16,2026-03-23
+Product #,Product Name,Quantity,,,
+12345,Coca-Cola 12oz,,12,10,8
+67890,Pepsi 20oz,,28,25,22</pre>
+                        <p style="margin: 5px 0; font-size: 0.9em;"><em>The sample template starts with 3 weekly date columns. Add more dates to the right anytime.</em></p>
                         <p style="margin: 10px 0; color: #0c5460; background: #d1ecf1; padding: 10px; border-radius: 5px;">
                             <strong>&#128161; Tip:</strong> Click the "Download Sample Template" button above to get a CSV file pre-filled with all your products in the correct order. Just add quantities and upload!
                         </p>
@@ -3480,6 +4375,40 @@ HTML_TEMPLATE = '''
             </div>
             
             <div id="inventoriesList" class="inventory-list-container"></div>
+        </div>
+
+        <!-- Estimated vs Actual Tab -->
+        <div id="estimate" class="tab-content">
+            <h2>Estimated Inventory vs Actual Inventory</h2>
+            <p style="color: #6c757d; margin-bottom: 18px;">Pick a date and location to compare forecasted inventory levels against the actual inventory submission you entered.</p>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; margin-bottom: 16px;">
+                <div class="form-group">
+                    <label for="estimateLocation">Location:</label>
+                    <select id="estimateLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                        <option value="Kingsville">Kingsville</option>
+                        <option value="Alice">Alice</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="estimateReportDate">Inventory Date:</label>
+                    <input type="date" id="estimateReportDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                </div>
+                <div class="form-group">
+                    <label for="estimateLookbackDays">Lookback Days:</label>
+                    <input type="number" id="estimateLookbackDays" min="14" max="365" value="56" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                </div>
+            </div>
+
+            <div style="margin-bottom: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <button class="btn btn-primary" onclick="generateEstimateVsActualReport()">&#128202; Run Full Report (Includes Transfers)</button>
+                <button class="btn btn-secondary" onclick="exportEstimateVsActualCSV()" id="exportEstimateBtn" style="display:none;">&#128229; Export CSV</button>
+            </div>
+
+            <div id="estimateStatus" style="display:none; padding: 10px; border-radius: 8px; margin-bottom: 14px;"></div>
+            <div id="estimateSummary"></div>
+            <div id="estimateContent"></div>
+            <div id="estimateTransferContent" style="margin-top: 18px;"></div>
         </div>
         
         <!-- Manage Products Tab -->
@@ -3700,14 +4629,34 @@ HTML_TEMPLATE = '''
             <!-- Invoice Import History Section -->
             <div style="margin-bottom: 30px; background: #e7f3ff; padding: 20px; border-radius: 10px; border: 2px solid #2196f3;">
                 <h3 style="margin-top: 0;">&#128221; Invoice Import History</h3>
-                <p style="color: #1565c0;">View and manage all imported invoices. You can review details or reverse imports if needed.</p>
-                
-                <button class="btn" style="background: #2196f3; color: white; margin-bottom: 15px;" onclick="loadInvoiceHistory()">
+                <p style="color: #1565c0;">View and manage all imported invoices per location. You can review details or reverse imports if needed.</p>
+
+                <button class="btn" style="background: #2196f3; color: white; margin-bottom: 20px;" onclick="loadInvoiceHistory()">
                     &#128260; Refresh Import Log
                 </button>
-                
-                <div id="invoiceHistoryContent" style="background: white; padding: 15px; border-radius: 8px; margin-top: 15px;">
-                    <p style="color: #999;">Click "Refresh Import Log" to view invoice history</p>
+
+                <!-- Kingsville section -->
+                <div style="margin-bottom: 20px;">
+                    <div style="background: #1565c0; color: white; padding: 10px 16px; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 1.1em;">&#127968;</span>
+                        <strong style="font-size: 1em;">Kingsville</strong>
+                        <span id="kingsvilleImportCount" style="margin-left: auto; background: rgba(255,255,255,0.25); padding: 2px 10px; border-radius: 12px; font-size: 0.85em;">0 imports</span>
+                    </div>
+                    <div id="invoiceHistoryKingsville" style="background: white; padding: 15px; border-radius: 0 0 8px 8px; border: 1px solid #90caf9;">
+                        <p style="color: #999; margin: 0;">Click "Refresh Import Log" to load</p>
+                    </div>
+                </div>
+
+                <!-- Alice section -->
+                <div>
+                    <div style="background: #2e7d32; color: white; padding: 10px 16px; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 1.1em;">&#127968;</span>
+                        <strong style="font-size: 1em;">Alice</strong>
+                        <span id="aliceImportCount" style="margin-left: auto; background: rgba(255,255,255,0.25); padding: 2px 10px; border-radius: 12px; font-size: 0.85em;">0 imports</span>
+                    </div>
+                    <div id="invoiceHistoryAlice" style="background: white; padding: 15px; border-radius: 0 0 8px 8px; border: 1px solid #a5d6a7;">
+                        <p style="color: #999; margin: 0;">Click "Refresh Import Log" to load</p>
+                    </div>
                 </div>
             </div>
             
@@ -3770,119 +4719,6 @@ HTML_TEMPLATE = '''
 
             <div id="forecastStatus" style="display: none; padding: 10px; border-radius: 8px; margin-bottom: 12px;"></div>
             <div id="forecastContent"></div>
-        </div>
-        
-        <!-- Reports Tab -->
-        <div id="reports" class="tab-content">
-            <h2>Reports & Analytics</h2>
-            
-            <div style="margin-bottom: 30px;">
-                <h3>Product Activity Report</h3>
-                <p style="color: #6c757d;">View how many times each product was inventoried and ordered within a date range.</p>
-                
-                <div class="form-group">
-                    <label for="reportLocation">Location:</label>
-                    <select id="reportLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
-                        <option value="all">All Locations</option>
-                        <option value="Kingsville">Kingsville</option>
-                        <option value="Alice">Alice</option>
-                    </select>
-                </div>
-                
-                <div class="form-group">
-                    <label for="reportStartDate">Start Date:</label>
-                    <input type="date" id="reportStartDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
-                </div>
-                
-                <div class="form-group">
-                    <label for="reportEndDate">End Date:</label>
-                    <input type="date" id="reportEndDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
-                </div>
-                
-                <button class="btn btn-primary" onclick="generateProductActivityReport()">&#128202; Generate Product Activity Report</button>
-                <button class="btn btn-secondary" onclick="exportReportToCSV()" id="exportReportBtn" style="display: none;">&#128229; Export to CSV</button>
-            </div>
-
-            <div style="margin-bottom: 30px; background: #fff8e1; padding: 20px; border-radius: 10px; border-left: 5px solid #ff9800;">
-                <h3 style="margin-top: 0;">Price Fluctuation Report</h3>
-                <p style="color: #6c757d;">Track unit-price jumps from imported invoices and flag irregular changes.</p>
-
-                <div class="form-group">
-                    <label for="priceReportLocation">Location:</label>
-                    <select id="priceReportLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
-                        <option value="all">All Locations</option>
-                        <option value="Kingsville">Kingsville</option>
-                        <option value="Alice">Alice</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="priceReportStartDate">Start Date:</label>
-                    <input type="date" id="priceReportStartDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
-                </div>
-
-                <div class="form-group">
-                    <label for="priceReportEndDate">End Date:</label>
-                    <input type="date" id="priceReportEndDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
-                </div>
-
-                <div class="form-group">
-                    <label for="priceJumpThreshold">Irregular Jump Threshold (%):</label>
-                    <input type="number" id="priceJumpThreshold" min="1" max="200" value="20" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
-                </div>
-
-                <button class="btn btn-primary" onclick="generatePriceFluctuationReport()">&#128200; Analyze Price Fluctuations</button>
-                <button class="btn btn-secondary" onclick="exportPriceFluctuationCSV()" id="exportPriceReportBtn" style="display: none;">&#128229; Export Price CSV</button>
-            </div>
-            
-            <div id="reportContent"></div>
-            <div id="priceReportContent"></div>
-        </div>
-
-        <!-- Product Mix Tab -->
-        <div id="productmix" class="tab-content">
-            <h2>Product Mix Extractor</h2>
-            <p style="color: #6c757d; margin-bottom: 15px;">Standalone module: upload a POS export (Selected levels sheet) and calculate category usage/cases.</p>
-
-            <div style="background: #eef5ff; border: 2px solid #cfe2ff; border-radius: 10px; padding: 20px; margin-bottom: 18px;">
-                <div class="form-group" style="margin-bottom: 10px;">
-                    <label for="productMixFile">Upload POS Excel/CSV File:</label>
-                    <input type="file" id="productMixFile" accept=".xlsx,.xls,.csv" style="padding: 10px; background: white;" />
-                </div>
-
-                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <button class="btn btn-primary" onclick="processProductMixFile()">&#128202; Process Product Mix</button>
-                    <button class="btn btn-success" onclick="exportProductMixCSV()" id="exportProductMixBtn" style="display: none;">&#128229; Export Product Mix CSV</button>
-                </div>
-                <div id="productMixStatus" style="display: none; padding: 10px; border-radius: 8px; margin-top: 12px;"></div>
-            </div>
-
-            <div id="productMixResults"></div>
-        </div>
-
-        <!-- AI Help Tab -->
-        <div id="aihelp" class="tab-content">
-            <h2>AI Help Assistant</h2>
-            <p style="color: #6c757d; margin-bottom: 15px;">Ask how to use this app, troubleshoot CSV uploads, or understand inventory/order workflows.</p>
-
-            <div class="form-group">
-                <label for="aiHelpQuestion">Your question:</label>
-                <textarea id="aiHelpQuestion" rows="5" style="width: 100%; padding: 12px; border: 2px solid #dee2e6; border-radius: 8px; font-size: 1em; resize: vertical;" placeholder="Example: Why didn’t my invoice import update some products?"></textarea>
-            </div>
-
-            <div style="margin-bottom: 15px;">
-                <button class="btn btn-primary" onclick="askAIHelp()">&#129302; Ask AI</button>
-                <button class="btn btn-secondary" onclick="clearAIHelp()">Clear</button>
-            </div>
-
-            <div id="aiHelpStatus" style="display: none; padding: 10px; border-radius: 8px; margin-bottom: 12px;"></div>
-
-            <div style="background: #f8f9fa; border: 2px solid #dee2e6; border-radius: 10px; padding: 15px;">
-                <h3 style="margin-top: 0;">Response</h3>
-                <div id="aiHelpResponse" style="white-space: pre-wrap; line-height: 1.5; color: #495057; min-height: 60px;">
-Ask a question and the assistant will respond here.
-                </div>
-            </div>
 
             <div style="background: #e8f4fd; border: 2px solid #90caf9; border-radius: 10px; padding: 15px; margin-top: 20px;">
                 <h3 style="margin-top: 0; color: #1976d2;">Inter-Location Transfer Check</h3>
@@ -3924,6 +4760,226 @@ Ask a question and the assistant will respond here.
                 <div id="transferContent"></div>
             </div>
         </div>
+        
+        <!-- Reports Tab -->
+        <div id="reports" class="tab-content">
+            <h2>Reports & Analytics</h2>
+            
+            <div style="margin-bottom: 30px;">
+                <h3>Product Activity Report</h3>
+                <p style="color: #6c757d;">View how many times each product was inventoried and ordered within a date range.</p>
+                
+                <div class="form-group">
+                    <label for="reportLocation">Location:</label>
+                    <select id="reportLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                        <option value="all">All Locations</option>
+                        <option value="Kingsville">Kingsville</option>
+                        <option value="Alice">Alice</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="reportStartDate">Start Date:</label>
+                    <input type="date" id="reportStartDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                </div>
+                
+                <div class="form-group">
+                    <label for="reportEndDate">End Date:</label>
+                    <input type="date" id="reportEndDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                </div>
+                
+                <button class="btn btn-primary" onclick="generateProductActivityReport()">&#128202; Generate Product Activity Report</button>
+                <button class="btn btn-secondary" onclick="exportReportToCSV()" id="exportReportBtn" style="display: none;">&#128229; Export to CSV</button>
+            </div>
+                <!-- Weekly Usage — collapsible, closed by default -->
+                <div class="report-collapsible" style="background: #eef5ff; border-left: 5px solid #1e88e5;">
+                    <div class="report-collapsible-header" onclick="toggleReportCard('weeklyUsageBody', 'weeklyUsageChevron')" style="background: #ddeeff;">
+                        <div>
+                            <h3 style="margin: 0; color: #1e3a5f;">&#128200; Weekly Usage <small style="font-size:0.75em; color:#1e88e5;">(Sun &rarr; Following Mon, 8 Days)</small></h3>
+                            <p style="margin: 4px 0 0 0; color: #6c757d; font-size: 0.88em;">Per-location usage and cash-control metrics using your current item-list order.</p>
+                        </div>
+                        <i id="weeklyUsageChevron" class="report-chevron">&#9660;</i>
+                    </div>
+                    <div id="weeklyUsageBody" class="report-collapsible-body" style="display: none;">
+                        <div class="form-group">
+                            <label for="weeklyUsageLocation">Location:</label>
+                            <select id="weeklyUsageLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                                <option value="Kingsville">Kingsville</option>
+                                <option value="Alice">Alice</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="weeklyUsageStartDate">Start Date:</label>
+                            <input type="date" id="weeklyUsageStartDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <div class="form-group">
+                            <label for="weeklyUsageEndDate">End Date:</label>
+                            <input type="date" id="weeklyUsageEndDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <button class="btn btn-primary" onclick="generateWeeklyUsageReport()">&#128200; Generate Weekly Usage</button>
+                        <button class="btn btn-secondary" onclick="exportWeeklyUsageCSV()" id="exportWeeklyUsageBtn" style="display: none;">&#128229; Download Weekly CSV</button>
+                    </div>
+                </div>
+
+                <!-- Price Fluctuation — collapsible, closed by default -->
+                <div class="report-collapsible" style="background: #fff8e1; border-left: 5px solid #ff9800;">
+                    <div class="report-collapsible-header" onclick="toggleReportCard('priceBody', 'priceChevron')" style="background: #fff0c0;">
+                        <div>
+                            <h3 style="margin: 0; color: #6d4c00;">&#128200; Price Fluctuation Report</h3>
+                            <p style="margin: 4px 0 0 0; color: #6c757d; font-size: 0.88em;">Track unit-price jumps from imported invoices and flag irregular changes.</p>
+                        </div>
+                        <i id="priceChevron" class="report-chevron">&#9660;</i>
+                    </div>
+                    <div id="priceBody" class="report-collapsible-body" style="display: none;">
+                        <div class="form-group">
+                            <label for="priceReportLocation">Location:</label>
+                            <select id="priceReportLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                                <option value="all">All Locations</option>
+                                <option value="Kingsville">Kingsville</option>
+                                <option value="Alice">Alice</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="priceReportStartDate">Start Date:</label>
+                            <input type="date" id="priceReportStartDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <div class="form-group">
+                            <label for="priceReportEndDate">End Date:</label>
+                            <input type="date" id="priceReportEndDate" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <div class="form-group">
+                            <label for="priceJumpThreshold">Irregular Jump Threshold (%):</label>
+                            <input type="number" id="priceJumpThreshold" min="1" max="200" value="20" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <button class="btn btn-primary" onclick="generatePriceFluctuationReport()">&#128200; Analyze Price Fluctuations</button>
+                        <button class="btn btn-secondary" onclick="exportPriceFluctuationCSV()" id="exportPriceReportBtn" style="display: none;">&#128229; Export Price CSV</button>
+                    </div>
+                </div>
+
+            <div id="reportContent"></div>
+            <div id="weeklyUsageContent"></div>
+            <div id="priceReportContent"></div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="analytics" class="tab-content">
+            <h2>&#129302; Analytics</h2>
+            <p style="color: #6c757d; margin-bottom: 15px;">Machine learning insights: demand trends and order impact analysis.</p>
+
+            <!-- Sub-nav -->
+            <div style="display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #dee2e6; padding-bottom: 10px;">
+                <button id="analyticsSubTab-trends" onclick="showAnalyticsSubTab('trends')"
+                    style="padding: 8px 20px; border-radius: 6px 6px 0 0; border: 2px solid #667eea; background: #667eea; color: white; font-weight: 600; cursor: pointer;">
+                    &#128200; ML Trends
+                </button>
+                <button id="analyticsSubTab-impact" onclick="showAnalyticsSubTab('impact')"
+                    style="padding: 8px 20px; border-radius: 6px 6px 0 0; border: 2px solid #dee2e6; background: white; color: #495057; font-weight: 600; cursor: pointer;">
+                    &#128202; Order Impact
+                </button>
+            </div>
+
+            <!-- ML Trends Panel -->
+            <div id="analyticsTrendsPanel">
+                <div style="background: #eef5ff; border: 2px solid #cfe2ff; border-radius: 10px; padding: 20px; margin-bottom: 18px;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                        <div class="form-group">
+                            <label for="mlTrendsLocation">Location:</label>
+                            <select id="mlTrendsLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                                <option value="Kingsville">Kingsville</option>
+                                <option value="Alice">Alice</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="mlTrendsLookback">Lookback Days:</label>
+                            <input type="number" id="mlTrendsLookback" min="14" max="365" value="90"
+                                style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <button class="btn btn-primary" onclick="runMLTrends()">&#129302; Run ML Trends</button>
+                        <button class="btn btn-success" onclick="exportMLTrendsCSV()" id="exportMLTrendsBtn" style="display:none;">&#128229; Export CSV</button>
+                    </div>
+                    <div id="mlTrendsStatus" style="display:none; padding:10px; border-radius:8px; margin-top:12px;"></div>
+                </div>
+                <div id="mlTrendsSearchBar" style="display:none; margin-bottom:14px;">
+                    <input type="text" id="mlTrendsSearch" placeholder="&#128269; Search by item name, group, brand..." oninput="filterAnalyticsTable('mlTrendsContent', this.value)"
+                        style="width:100%; padding:10px 14px; border:2px solid #667eea; border-radius:8px; font-size:1em; box-sizing:border-box;" />
+                </div>
+                <div id="mlTrendsContent"></div>
+            </div>
+
+            <!-- Order Impact Panel -->
+            <div id="analyticsImpactPanel" style="display:none;">
+                <div style="background: #fff8e1; border: 2px solid #ffe082; border-radius: 10px; padding: 20px; margin-bottom: 18px;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                        <div class="form-group">
+                            <label for="impactLocation">Location:</label>
+                            <select id="impactLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                                <option value="Kingsville">Kingsville</option>
+                                <option value="Alice">Alice</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="impactLookback">Lookback Days:</label>
+                            <input type="number" id="impactLookback" min="14" max="365" value="90"
+                                style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                        </div>
+                        <div class="form-group">
+                            <label for="impactDaysToCount" title="Work week: Sun-Sat. Enter days until next Sunday count (e.g. if ordering Wed, enter 4).">
+                                Days Until Next Count &#8505;
+                            </label>
+                            <input type="number" id="impactDaysToCount" min="1" max="14" value="7"
+                                style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;"
+                                placeholder="e.g. 4 (Wed to Sun)" />
+                        </div>
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <button class="btn btn-primary" onclick="runOrderImpact()">&#128202; Analyze Order Impact</button>
+                        <button class="btn btn-success" onclick="exportOrderImpactCSV()" id="exportOrderImpactBtn" style="display:none;">&#128229; Export CSV</button>
+                    </div>
+                    <div id="impactStatus" style="display:none; padding:10px; border-radius:8px; margin-top:12px;"></div>
+                </div>
+                <div id="impactSearchBar" style="display:none; margin-bottom:14px;">
+                    <input type="text" id="impactSearch" placeholder="&#128269; Search by item name, group, brand..." oninput="filterAnalyticsTable('impactContent', this.value)"
+                        style="width:100%; padding:10px 14px; border:2px solid #ffe082; border-radius:8px; font-size:1em; box-sizing:border-box;" />
+                </div>
+                <div id="impactContent"></div>
+            </div>
+        </div>
+
+        <!-- Usage History Tab -->
+        <div id="usagehistory" class="tab-content">
+            <h2>&#128200; Usage History</h2>
+            <p style="color: #6c757d; margin-bottom: 15px;">
+                Calculates usage between any two real count dates using every inventory snapshot recorded.
+                No forced Sunday/Monday window required — works with 100% of your count history.
+            </p>
+
+            <div style="background: #eef5ff; padding: 20px; border-radius: 10px; border-left: 5px solid #1e88e5; margin-bottom: 20px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="periodUsageLocation">Location:</label>
+                        <select id="periodUsageLocation" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;">
+                            <option value="Kingsville">Kingsville</option>
+                            <option value="Alice">Alice</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="periodUsageFrom">From Date:</label>
+                        <input type="date" id="periodUsageFrom" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="periodUsageTo">To Date:</label>
+                        <input type="date" id="periodUsageTo" style="width: 100%; padding: 10px; border: 2px solid #dee2e6; border-radius: 8px;" />
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="generatePeriodUsageReport()">&#128200; Calculate Usage</button>
+                <button class="btn btn-secondary" onclick="exportPeriodUsageCSV()" id="exportPeriodUsageBtn" style="display: none; margin-left: 10px;">&#128229; Download CSV</button>
+            </div>
+
+            <div id="periodUsageContent"></div>
+        </div>
+
     </div>
     
     <script>
@@ -3932,7 +4988,7 @@ Ask a question and the assistant will respond here.
         let lastCalculatedOrder = null;
         let lastForecastData = null;
         let lastTransferData = null;
-        let lastProductMixData = null;
+        let lastEstimateVsActualData = null;
 
         function escapeHtml(text) {
             const div = document.createElement('div');
@@ -3974,6 +5030,10 @@ Ask a question and the assistant will respond here.
         function setToday() {
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('inventoryDate').value = today;
+            const estimateDate = document.getElementById('estimateReportDate');
+            if (estimateDate && !estimateDate.value) {
+                estimateDate.value = today;
+            }
             const forecastTarget = document.getElementById('forecastTargetDate');
             if (forecastTarget && !forecastTarget.value) {
                 forecastTarget.value = today;
@@ -3984,24 +5044,38 @@ Ask a question and the assistant will respond here.
             }
         }
 
-        function setDefaultReportDates() {
-            const today = new Date();
-            const end = today.toISOString().split('T')[0];
-            const startDateObj = new Date(today);
-            startDateObj.setDate(today.getDate() - 30);
-            const start = startDateObj.toISOString().split('T')[0];
+        function toggleReportCard(bodyId, chevronId) {
+            var body = document.getElementById(bodyId);
+            var chevron = document.getElementById(chevronId);
+            if (!body) return;
+            var isOpen = body.style.display !== 'none';
+            body.style.display = isOpen ? 'none' : 'block';
+            if (chevron) chevron.classList.toggle('open', !isOpen);
+        }
 
-            const reportStart = document.getElementById('reportStartDate');
-            const reportEnd = document.getElementById('reportEndDate');
+        function setDefaultReportDates() {
+            var today = new Date();
+            var end = today.toISOString().split('T')[0];
+            var startDateObj = new Date(today);
+            startDateObj.setDate(1);
+            var start = startDateObj.toISOString().split('T')[0];
+
+            var reportStart = document.getElementById('reportStartDate');
+            var reportEnd = document.getElementById('reportEndDate');
             if (reportStart && !reportStart.value) reportStart.value = start;
             if (reportEnd && !reportEnd.value) reportEnd.value = end;
 
-            const priceStart = document.getElementById('priceReportStartDate');
-            const priceEnd = document.getElementById('priceReportEndDate');
+            var priceStart = document.getElementById('priceReportStartDate');
+            var priceEnd = document.getElementById('priceReportEndDate');
             if (priceStart && !priceStart.value) priceStart.value = start;
             if (priceEnd && !priceEnd.value) priceEnd.value = end;
+
+            var weeklyStart = document.getElementById('weeklyUsageStartDate');
+            var weeklyEnd = document.getElementById('weeklyUsageEndDate');
+            if (weeklyStart && !weeklyStart.value) weeklyStart.value = start;
+            if (weeklyEnd && !weeklyEnd.value) weeklyEnd.value = end;
         }
-        
+
         function getSelectedLocation() {
             return document.querySelector('input[name="location"]:checked').value;
         }
@@ -4296,124 +5370,6 @@ Ask a question and the assistant will respond here.
             window.print();
         }
 
-        function normalizeProductNumber(value) {
-            return String(value || '').trim();
-        }
-
-        function clearBulkInventoryInput() {
-            const input = document.getElementById('bulkInventoryInput');
-            if (input) {
-                input.value = '';
-            }
-        }
-
-        function applyBulkInventory() {
-            const bulkInput = document.getElementById('bulkInventoryInput');
-            if (!bulkInput || !bulkInput.value.trim()) {
-                showMessage('Paste bulk inventory data first', 'error');
-                return;
-            }
-
-            if (!currentProducts || currentProducts.length === 0) {
-                showMessage('Products are not loaded yet', 'error');
-                return;
-            }
-
-            const productLookup = new Map();
-            currentProducts.forEach(product => {
-                const productNumber = normalizeProductNumber(product['Product Number']);
-                if (!productNumber) return;
-                productLookup.set(productNumber, productNumber);
-                productLookup.set(productNumber.toLowerCase(), productNumber);
-                productLookup.set(productNumber.replace(/[^a-zA-Z0-9]/g, '').toLowerCase(), productNumber);
-            });
-
-            const carriageReturn = String.fromCharCode(13);
-            const lineFeed = String.fromCharCode(10);
-            const tabChar = String.fromCharCode(9);
-            const lines = bulkInput.value.replaceAll(carriageReturn, '').split(lineFeed);
-            let appliedCount = 0;
-            let ignoredCount = 0;
-            const unknownProducts = [];
-
-            lines.forEach(rawLine => {
-                const line = rawLine.trim();
-                if (!line) return;
-
-                const lower = line.toLowerCase();
-                if (lower.includes('product') && (lower.includes('qty') || lower.includes('quantity'))) {
-                    return;
-                }
-
-                const normalizedSeparators = line.replaceAll(tabChar, ',').replaceAll(';', ',');
-                let parts = normalizedSeparators.split(',').map(part => part.trim()).filter(Boolean);
-                if (parts.length < 2) {
-                    const fallbackParts = line.trim().split(' ').map(part => part.trim()).filter(Boolean);
-                    if (fallbackParts.length >= 2) {
-                        const qtyToken = fallbackParts[fallbackParts.length - 1];
-                        const productToken = fallbackParts.slice(0, -1).join(' ');
-                        parts = [productToken, qtyToken];
-                    }
-                }
-
-                if (parts.length < 2) {
-                    ignoredCount += 1;
-                    return;
-                }
-
-                const productToken = parts[0];
-                const qtyToken = parts[1];
-                const qty = parseFloat(qtyToken);
-
-                if (!Number.isFinite(qty) || qty < 0) {
-                    ignoredCount += 1;
-                    return;
-                }
-
-                const directKey = normalizeProductNumber(productToken);
-                const compactKey = directKey.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-                const matchedProductNum =
-                    productLookup.get(directKey) ||
-                    productLookup.get(directKey.toLowerCase()) ||
-                    productLookup.get(compactKey);
-
-                if (!matchedProductNum) {
-                    if (unknownProducts.length < 8) {
-                        unknownProducts.push(productToken);
-                    }
-                    return;
-                }
-
-                const qtyInput = document.getElementById('qty_' + matchedProductNum);
-                if (!qtyInput) {
-                    ignoredCount += 1;
-                    return;
-                }
-
-                qtyInput.value = qty;
-                appliedCount += 1;
-            });
-
-            if (appliedCount === 0) {
-                let message = 'No inventory lines were applied.';
-                if (unknownProducts.length > 0) {
-                    message += ' Unknown product(s): ' + unknownProducts.join(', ');
-                }
-                showMessage(message, 'error');
-                return;
-            }
-
-            let successMessage = `Bulk input applied to ${appliedCount} product(s)`;
-            if (ignoredCount > 0) {
-                successMessage += `, ignored ${ignoredCount} invalid line(s)`;
-            }
-            if (unknownProducts.length > 0) {
-                successMessage += `. Not found: ${unknownProducts.join(', ')}`;
-            }
-
-            showMessage(successMessage, 'success');
-        }
-        
         function saveInventory() {
             const location = getSelectedLocation();
             const date = document.getElementById('inventoryDate').value;
@@ -4621,9 +5577,568 @@ Ask a question and the assistant will respond here.
                 })
                 .catch(error => console.error('Error generating report:', error));
         }
+
+        function generateEstimateVsActualReport() {
+            const location = document.getElementById('estimateLocation').value;
+            const reportDate = document.getElementById('estimateReportDate').value;
+            const lookbackDays = parseInt(document.getElementById('estimateLookbackDays').value || '56', 10);
+            const statusDiv = document.getElementById('estimateStatus');
+            const summaryDiv = document.getElementById('estimateSummary');
+            const contentDiv = document.getElementById('estimateContent');
+            const transferDiv = document.getElementById('estimateTransferContent');
+            const exportBtn = document.getElementById('exportEstimateBtn');
+
+            if (!reportDate) {
+                alert('Please choose an inventory date.');
+                return;
+            }
+
+            statusDiv.style.display = 'block';
+            statusDiv.style.background = '#d1ecf1';
+            statusDiv.style.color = '#0c5460';
+            statusDiv.textContent = 'Loading estimate vs actual report and transfer opportunities...';
+
+            summaryDiv.innerHTML = '';
+            contentDiv.innerHTML = '';
+            transferDiv.innerHTML = '';
+            if (exportBtn) {
+                exportBtn.style.display = 'none';
+            }
+
+            fetch('/api/reports/estimated-vs-actual', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    location: location,
+                    date: reportDate,
+                    lookback_days: lookbackDays,
+                    include_combined: true
+                })
+            })
+            .then(response => response.json().then(data => ({ ok: response.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok || !data.success) {
+                    statusDiv.style.background = '#f8d7da';
+                    statusDiv.style.color = '#721c24';
+                    statusDiv.textContent = (data && data.message) ? data.message : 'Unable to load report.';
+                    if (exportBtn) {
+                        exportBtn.style.display = 'none';
+                    }
+                    return;
+                }
+
+                lastEstimateVsActualData = data;
+                displayEstimateVsActualReport(data);
+                statusDiv.style.background = '#d4edda';
+                statusDiv.style.color = '#155724';
+                statusDiv.textContent = 'Estimate vs actual report ready.';
+                if (exportBtn) {
+                    exportBtn.style.display = 'inline-block';
+                }
+            })
+            .catch(error => {
+                console.error('Estimated vs actual error:', error);
+                statusDiv.style.background = '#f8d7da';
+                statusDiv.style.color = '#721c24';
+                statusDiv.textContent = 'Error loading estimate vs actual report.';
+                if (exportBtn) {
+                    exportBtn.style.display = 'none';
+                }
+            });
+        }
+
+        function exportEstimateVsActualCSV() {
+            if (!lastEstimateVsActualData || !lastEstimateVsActualData.rows) {
+                alert('No Estimated vs Actual data to export.');
+                return;
+            }
+
+            const data = lastEstimateVsActualData;
+            const summary = data.summary || {};
+            const rows = data.rows || [];
+
+            function csvEscape(value) {
+                return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+            }
+
+            const newline = String.fromCharCode(10);
+            let csv = '';
+
+            csv += 'Estimated vs Actual Inventory Report' + newline;
+            csv += 'Location,' + csvEscape(data.location || '') + newline;
+            csv += 'Date,' + csvEscape(data.date || '') + newline;
+            csv += 'Lookback Days,' + csvEscape(data.lookback_days || 0) + newline;
+            csv += 'Estimated Source,' + csvEscape(data.estimated_source || '') + newline;
+            csv += newline;
+
+            csv += 'Summary Metric,Value' + newline;
+            csv += 'Estimated Total,' + csvEscape(summary.estimated_total || 0) + newline;
+            csv += 'Actual Total,' + csvEscape(summary.actual_total || 0) + newline;
+            csv += 'Variance Total,' + csvEscape(summary.variance_total || 0) + newline;
+            csv += 'Accuracy %,' + csvEscape(summary.accuracy_pct || 0) + newline;
+            csv += 'Products Compared,' + csvEscape(summary.products_compared || 0) + newline;
+            csv += 'Order Days in Lookback,' + csvEscape(summary.order_days_in_window || 0) + newline;
+            csv += newline;
+
+            csv += 'Product Number,Description,Brand,Group,Package Size,Estimated Qty,Actual Qty,Variance,Variance %,Status' + newline;
+            rows.forEach(item => {
+                csv += csvEscape(item.product_number || '') + ',';
+                csv += csvEscape(item.description || '') + ',';
+                csv += csvEscape(item.brand || '') + ',';
+                csv += csvEscape(item.group || '') + ',';
+                csv += csvEscape(item.package_size || '') + ',';
+                csv += csvEscape(item.estimated_qty || 0) + ',';
+                csv += csvEscape(item.actual_qty || 0) + ',';
+                csv += csvEscape(item.variance || 0) + ',';
+                csv += csvEscape(item.variance_pct == null ? '' : item.variance_pct) + ',';
+                csv += csvEscape(item.status || '') + newline;
+            });
+
+            if (data.combined) {
+                const combined = data.combined;
+                csv += newline;
+                csv += 'Combined Transfer Opportunities' + newline;
+                csv += 'Enabled,' + csvEscape(combined.enabled ? 'Yes' : 'No') + newline;
+
+                if (combined.message) {
+                    csv += 'Message,' + csvEscape(combined.message) + newline;
+                }
+
+                if (combined.locations) {
+                    const kData = combined.locations.Kingsville || {};
+                    const aData = combined.locations.Alice || {};
+                    csv += 'Kingsville Estimated Total,' + csvEscape(kData.estimated_total || 0) + newline;
+                    csv += 'Kingsville Actual Total,' + csvEscape(kData.actual_total || 0) + newline;
+                    csv += 'Kingsville Variance Total,' + csvEscape(kData.variance_total || 0) + newline;
+                    csv += 'Alice Estimated Total,' + csvEscape(aData.estimated_total || 0) + newline;
+                    csv += 'Alice Actual Total,' + csvEscape(aData.actual_total || 0) + newline;
+                    csv += 'Alice Variance Total,' + csvEscape(aData.variance_total || 0) + newline;
+                }
+
+                csv += 'Total Opportunities,' + csvEscape(combined.total_opportunities || 0) + newline;
+                csv += 'Total Suggested Transfer Qty,' + csvEscape(combined.total_suggested_transfer_qty || 0) + newline;
+                csv += newline;
+
+                const opportunities = combined.transfer_opportunities || [];
+                csv += 'From Location,To Location,Product Number,Description,Group,Suggested Transfer Qty,From Surplus,To Shortage,Kingsville Actual,Kingsville Estimated,Alice Actual,Alice Estimated' + newline;
+                opportunities.forEach(item => {
+                    csv += csvEscape(item.from_location || '') + ',';
+                    csv += csvEscape(item.to_location || '') + ',';
+                    csv += csvEscape(item.product_number || '') + ',';
+                    csv += csvEscape(item.description || '') + ',';
+                    csv += csvEscape(item.group || '') + ',';
+                    csv += csvEscape(item.suggested_transfer_qty || 0) + ',';
+                    csv += csvEscape(item.from_surplus || 0) + ',';
+                    csv += csvEscape(item.to_shortage || 0) + ',';
+                    csv += csvEscape(item.kingsville_actual || 0) + ',';
+                    csv += csvEscape(item.kingsville_estimated || 0) + ',';
+                    csv += csvEscape(item.alice_actual || 0) + ',';
+                    csv += csvEscape(item.alice_estimated || 0) + newline;
+                });
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'estimated_vs_actual_' + (data.location || 'location') + '_' + (data.date || 'date') + '.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+        function displayEstimateVsActualReport(data) {
+            const summaryDiv = document.getElementById('estimateSummary');
+            const contentDiv = document.getElementById('estimateContent');
+            const transferDiv = document.getElementById('estimateTransferContent');
+            const summary = data.summary || {};
+            const rows = data.rows || [];
+
+            let summaryHtml = '<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px;">';
+            summaryHtml += '<div style="background:#eef5ff; border:2px solid #90caf9; border-radius:10px; padding:12px;">';
+            summaryHtml += '<div style="color:#1565c0; font-weight:700; margin-bottom:4px;">Estimated Total</div>';
+            summaryHtml += '<div style="font-size:1.6em; font-weight:700;">' + (summary.estimated_total || 0) + '</div></div>';
+
+            summaryHtml += '<div style="background:#e8f5e9; border:2px solid #81c784; border-radius:10px; padding:12px;">';
+            summaryHtml += '<div style="color:#2e7d32; font-weight:700; margin-bottom:4px;">Actual Total</div>';
+            summaryHtml += '<div style="font-size:1.6em; font-weight:700;">' + (summary.actual_total || 0) + '</div></div>';
+
+            summaryHtml += '<div style="background:#fff8e1; border:2px solid #ffcc80; border-radius:10px; padding:12px;">';
+            summaryHtml += '<div style="color:#ef6c00; font-weight:700; margin-bottom:4px;">Variance (Actual - Estimated)</div>';
+            summaryHtml += '<div style="font-size:1.6em; font-weight:700;">' + (summary.variance_total || 0) + '</div></div>';
+
+            summaryHtml += '<div style="background:#f3e5f5; border:2px solid #ce93d8; border-radius:10px; padding:12px;">';
+            summaryHtml += '<div style="color:#6a1b9a; font-weight:700; margin-bottom:4px;">Accuracy %</div>';
+            summaryHtml += '<div style="font-size:1.6em; font-weight:700;">' + (summary.accuracy_pct || 0) + '%</div></div>';
+            summaryHtml += '</div>';
+
+            summaryHtml += '<p style="margin-bottom:14px; color:#546e7a;">';
+            summaryHtml += '<strong>Location:</strong> ' + data.location + ' | ';
+            summaryHtml += '<strong>Date:</strong> ' + data.date + ' | ';
+            summaryHtml += '<strong>Products Compared:</strong> ' + (summary.products_compared || 0) + ' | ';
+            summaryHtml += '<strong>Order Days in Lookback:</strong> ' + (summary.order_days_in_window || 0);
+            summaryHtml += '</p>';
+
+            summaryDiv.innerHTML = summaryHtml;
+
+            if (!rows.length) {
+                contentDiv.innerHTML = '<div style="background:#fff3cd; color:#856404; padding: 12px; border-radius: 8px;">No products to compare for this date/location. Make sure there is historical order data for estimates.</div>';
+            } else {
+                let tableHtml = '<div style="overflow-x:auto;">';
+                tableHtml += '<table style="width:100%; border-collapse:collapse; background:white;">';
+                tableHtml += '<thead><tr style="background:#3949ab; color:white;">';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:left;">Product #</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:left;">Description</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:left;">Group</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:center;">Estimated</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:center;">Actual</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:center;">Variance</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:center;">Variance %</th>';
+                tableHtml += '<th style="padding:9px; border:1px solid #dee2e6; text-align:center;">Status</th>';
+                tableHtml += '</tr></thead><tbody>';
+
+                rows.forEach(item => {
+                    let varianceBg = '#e8f5e9';
+                    if ((item.variance || 0) < 0) varianceBg = '#ffebee';
+                    if (Math.abs(item.variance || 0) < 0.01) varianceBg = '#f3f4f6';
+
+                    let statusColor = '#2e7d32';
+                    if (item.status === 'shortage') statusColor = '#c62828';
+                    if (item.status === 'balanced') statusColor = '#546e7a';
+
+                    const variancePct = item.variance_pct == null ? '-' : (item.variance_pct + '%');
+
+                    tableHtml += '<tr>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + item.product_number + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + escapeHtml(item.description || '') + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + escapeHtml(item.group || '') + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center;">' + (item.estimated_qty || 0) + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center;">' + (item.actual_qty || 0) + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center; background:' + varianceBg + '; font-weight:700;">' + (item.variance || 0) + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center;">' + variancePct + '</td>';
+                    tableHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center; color:' + statusColor + '; font-weight:700;">' + item.status + '</td>';
+                    tableHtml += '</tr>';
+                });
+
+                tableHtml += '</tbody></table></div>';
+                contentDiv.innerHTML = tableHtml;
+            }
+
+            if (data.combined) {
+                const combined = data.combined;
+
+                if (!combined.enabled) {
+                    transferDiv.innerHTML = '<div style="background:#fff3cd; color:#856404; padding:12px; border-radius:8px;">' +
+                        escapeHtml(combined.message || 'Combined transfer analysis unavailable.') + '</div>';
+                    return;
+                }
+
+                let transferHtml = '<div style="background:#eef5ff; border:2px solid #90caf9; border-radius:10px; padding:14px;">';
+                transferHtml += '<h3 style="margin-top:0; color:#1565c0;">Combined Transfer Opportunities</h3>';
+                transferHtml += '<p><strong>Total Opportunities:</strong> ' + (combined.total_opportunities || 0) + ' | <strong>Total Suggested Transfer Qty:</strong> ' + (combined.total_suggested_transfer_qty || 0) + '</p>';
+
+                if (combined.locations) {
+                    const kData = combined.locations.Kingsville || {};
+                    const aData = combined.locations.Alice || {};
+                    transferHtml += '<p><strong>Kingsville</strong> (Est/Act/Var): ' +
+                        (kData.estimated_total || 0) + ' / ' + (kData.actual_total || 0) + ' / ' + (kData.variance_total || 0) + '</p>';
+                    transferHtml += '<p><strong>Alice</strong> (Est/Act/Var): ' +
+                        (aData.estimated_total || 0) + ' / ' + (aData.actual_total || 0) + ' / ' + (aData.variance_total || 0) + '</p>';
+                }
+
+                const opportunities = combined.transfer_opportunities || [];
+                if (!opportunities.length) {
+                    transferHtml += '<p style="color:#546e7a;">No transfer opportunities identified for this date.</p>';
+                    transferHtml += '</div>';
+                    transferDiv.innerHTML = transferHtml;
+                    return;
+                }
+
+                transferHtml += '<div style="overflow-x:auto; margin-top:10px;">';
+                transferHtml += '<table style="width:100%; border-collapse:collapse; background:white;">';
+                transferHtml += '<thead><tr style="background:#1976d2; color:white;">';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:left;">From</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:left;">To</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:left;">Product #</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:left;">Description</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:center;">Suggested Qty</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:center;">From Surplus</th>';
+                transferHtml += '<th style="padding:8px; border:1px solid #dee2e6; text-align:center;">To Shortage</th>';
+                transferHtml += '</tr></thead><tbody>';
+
+                opportunities.forEach(item => {
+                    transferHtml += '<tr>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + item.from_location + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + item.to_location + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + item.product_number + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6;">' + escapeHtml(item.description || '') + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center; font-weight:700;">' + (item.suggested_transfer_qty || 0) + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center;">' + (item.from_surplus || 0) + '</td>';
+                    transferHtml += '<td style="padding:8px; border:1px solid #dee2e6; text-align:center;">' + (item.to_shortage || 0) + '</td>';
+                    transferHtml += '</tr>';
+                });
+
+                transferHtml += '</tbody></table></div></div>';
+                transferDiv.innerHTML = transferHtml;
+            } else {
+                transferDiv.innerHTML = '';
+            }
+        }
         
         let currentReportData = null;
+        let currentWeeklyUsageData = null;
         let currentPriceFluctuationData = null;
+        let currentPeriodUsageData = null;
+        let reportQuickEditHandlersBound = false;
+
+        function escapeAttr(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function formatReportQuickValue(value) {
+            const numeric = Number(value);
+            if (Number.isNaN(numeric)) {
+                return String(value ?? '');
+            }
+            if (Number.isInteger(numeric)) {
+                return String(numeric);
+            }
+            return String(Math.round(numeric * 100) / 100);
+        }
+
+        function buildReportQuickCell(payload, displayValue, options = {}) {
+            const encodedPayload = encodeURIComponent(JSON.stringify(payload));
+            const inputType = options.inputType || 'number';
+            const step = options.step || '0.25';
+            const min = options.min || '0';
+            const inputValue = options.inputValue ?? displayValue;
+            const editorStyle = 'display:none; gap:6px; align-items:center; justify-content:center;';
+
+            if (inputType === 'text') {
+                return '<div class="report-quick-edit-cell" data-edit-payload="' + escapeAttr(encodedPayload) + '" style="display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;">' +
+                    '<span class="report-quick-display" style="font-weight:700;">' + escapeHtml(String(displayValue ?? '')) + '</span>' +
+                    '<div class="report-quick-editor" style="' + editorStyle + '">' +
+                    '<input type="text" class="report-quick-input" value="' + escapeAttr(String(inputValue ?? '')) + '" style="width:100px; padding:4px 6px; border:1px solid #ced4da; border-radius:4px;" />' +
+                    '<button type="button" class="report-quick-save" title="Save" style="padding:4px 8px; border:1px solid #28a745; background:#28a745; color:#fff; border-radius:4px; cursor:pointer;">&#128190;</button>' +
+                    '<button type="button" class="report-quick-cancel" title="Cancel" style="padding:4px 8px; border:1px solid #6c757d; background:#6c757d; color:#fff; border-radius:4px; cursor:pointer;">x</button>' +
+                    '</div>' +
+                    '</div>';
+            }
+
+            return '<div class="report-quick-edit-cell" data-edit-payload="' + escapeAttr(encodedPayload) + '" style="display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;">' +
+                '<span class="report-quick-display" style="font-weight:700;">' + escapeHtml(String(displayValue ?? '')) + '</span>' +
+                '<div class="report-quick-editor" style="' + editorStyle + '">' +
+                '<input type="number" class="report-quick-input" min="' + min + '" step="' + step + '" value="' + escapeAttr(String(inputValue ?? 0)) + '" style="width:84px; padding:4px 6px; border:1px solid #ced4da; border-radius:4px;" />' +
+                '<button type="button" class="report-quick-save" title="Save" style="padding:4px 8px; border:1px solid #28a745; background:#28a745; color:#fff; border-radius:4px; cursor:pointer;">&#128190;</button>' +
+                '<button type="button" class="report-quick-cancel" title="Cancel" style="padding:4px 8px; border:1px solid #6c757d; background:#6c757d; color:#fff; border-radius:4px; cursor:pointer;">x</button>' +
+                '</div>' +
+                '</div>';
+        }
+
+        function closeAllReportQuickEditors(exceptCell = null) {
+            const container = document.getElementById('reportContent');
+            if (!container) {
+                return;
+            }
+
+            container.querySelectorAll('.report-quick-edit-cell').forEach(cell => {
+                if (exceptCell && cell === exceptCell) {
+                    return;
+                }
+                const display = cell.querySelector('.report-quick-display');
+                const editor = cell.querySelector('.report-quick-editor');
+                if (display && editor) {
+                    display.style.display = '';
+                    editor.style.display = 'none';
+                }
+            });
+        }
+
+        function openReportQuickEditor(cell) {
+            closeAllReportQuickEditors(cell);
+            const display = cell.querySelector('.report-quick-display');
+            const editor = cell.querySelector('.report-quick-editor');
+            const input = cell.querySelector('.report-quick-input');
+            if (!display || !editor || !input) {
+                return;
+            }
+            display.style.display = 'none';
+            editor.style.display = 'flex';
+            input.focus();
+            input.select();
+        }
+
+        function saveReportQuickEdit(cell) {
+            const payloadRaw = cell.getAttribute('data-edit-payload');
+            if (!payloadRaw) {
+                return;
+            }
+
+            let payload;
+            try {
+                payload = JSON.parse(decodeURIComponent(payloadRaw));
+            } catch (e) {
+                showMessage('Could not read edit data for this cell.', 'error');
+                return;
+            }
+
+            const input = cell.querySelector('.report-quick-input');
+            if (!input) {
+                return;
+            }
+
+            const saveBtn = cell.querySelector('.report-quick-save');
+            const originalSaveText = saveBtn ? saveBtn.innerHTML : '';
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '...';
+            }
+
+            if (payload.edit_type === 'package_size') {
+                const packageSize = String(input.value || '').trim();
+                if (!packageSize) {
+                    showMessage('Package size cannot be empty.', 'error');
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.innerHTML = originalSaveText;
+                    }
+                    return;
+                }
+
+                fetch('/api/products/update-package-size', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        product_number: payload.product_number,
+                        package_size: packageSize
+                    })
+                })
+                    .then(response => response.json())
+                    .then(result => {
+                        if (!result.success) {
+                            throw new Error(result.message || 'Failed to update package size');
+                        }
+                        showMessage('Package size updated.', 'success');
+                        generateProductActivityReport();
+                    })
+                    .catch(error => {
+                        showMessage(error.message || 'Failed to update package size', 'error');
+                    })
+                    .finally(() => {
+                        if (saveBtn) {
+                            saveBtn.disabled = false;
+                            saveBtn.innerHTML = originalSaveText;
+                        }
+                    });
+
+                return;
+            }
+
+            const qty = Number(input.value);
+            if (Number.isNaN(qty) || qty < 0) {
+                showMessage('Quantity must be zero or greater.', 'error');
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = originalSaveText;
+                }
+                return;
+            }
+
+            fetch('/api/reports/product-activity/update-cell', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    product_number: payload.product_number,
+                    location: payload.location,
+                    date: payload.date,
+                    source_type: payload.source_type,
+                    quantity: qty
+                })
+            })
+                .then(response => response.json())
+                .then(result => {
+                    if (!result.success) {
+                        throw new Error(result.message || 'Failed to save quick edit');
+                    }
+                    showMessage('Cell updated.', 'success');
+                    generateProductActivityReport();
+                })
+                .catch(error => {
+                    showMessage(error.message || 'Failed to save quick edit', 'error');
+                })
+                .finally(() => {
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.innerHTML = originalSaveText;
+                    }
+                });
+        }
+
+        function initializeReportQuickEditHandlers() {
+            if (reportQuickEditHandlersBound) {
+                return;
+            }
+
+            const reportContent = document.getElementById('reportContent');
+            if (!reportContent) {
+                return;
+            }
+
+            reportContent.addEventListener('click', function(event) {
+                const saveBtn = event.target.closest('.report-quick-save');
+                if (saveBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const cell = saveBtn.closest('.report-quick-edit-cell');
+                    if (cell) {
+                        saveReportQuickEdit(cell);
+                    }
+                    return;
+                }
+
+                const cancelBtn = event.target.closest('.report-quick-cancel');
+                if (cancelBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeAllReportQuickEditors();
+                    return;
+                }
+
+                const cell = event.target.closest('.report-quick-edit-cell');
+                if (cell) {
+                    openReportQuickEditor(cell);
+                    return;
+                }
+
+                closeAllReportQuickEditors();
+            });
+
+            reportContent.addEventListener('keydown', function(event) {
+                if (event.key === 'Escape') {
+                    closeAllReportQuickEditors();
+                    return;
+                }
+
+                if (event.key === 'Enter') {
+                    const input = event.target.closest('.report-quick-input');
+                    if (input) {
+                        event.preventDefault();
+                        const cell = input.closest('.report-quick-edit-cell');
+                        if (cell) {
+                            saveReportQuickEdit(cell);
+                        }
+                    }
+                }
+            });
+
+            reportQuickEditHandlersBound = true;
+        }
         
         function generateProductActivityReport() {
             const location = document.getElementById('reportLocation').value;
@@ -4667,11 +6182,13 @@ Ask a question and the assistant will respond here.
         }
         
         function displayProductActivityReport(data) {
+            initializeReportQuickEditHandlers();
             let html = '<div style="background: #f8f9fa; padding: 20px; border-radius: 10px;">';
             html += '<h3>Product Activity Report</h3>';
             html += '<p><strong>Date Range:</strong> ' + data.date_range.start + ' to ' + data.date_range.end + '</p>';
             html += '<p><strong>Location:</strong> ' + (data.location === 'all' ? 'All Locations' : data.location) + '</p>';
             html += '<p><strong>Total Products:</strong> ' + data.total_products + '</p>';
+            html += '<p style="margin:8px 0 0 0; color:#495057;"><small>Quick edit: click a value, adjust, then save &#128190;.</small></p>';
             
             // Legend for colors
             html += '<div style="display: flex; gap: 20px; margin-top: 15px; padding: 10px; background: white; border-radius: 5px;">';
@@ -4714,19 +6231,28 @@ Ask a question and the assistant will respond here.
                 
                 // Sort dates
                 let sortedDates = Array.from(allDates.keys()).sort();
+                const stickyHeaderStyle = 'position: sticky; top: 0; z-index: 12;';
+                const stickyLeftCol0 = 'position: sticky; left: 0; z-index: 9; background: #ffffff;';
+                const stickyLeftCol1 = 'position: sticky; left: 120px; z-index: 9; background: #ffffff;';
+                const stickyLeftCol2 = 'position: sticky; left: 420px; z-index: 9; background: #ffffff;';
+                const stickyLeftCol3 = 'position: sticky; left: 640px; z-index: 9; background: #f7f7ff;';
+                const stickyHeaderCol0 = 'position: sticky; top: 0; left: 0; z-index: 20; background: #6f42c1;';
+                const stickyHeaderCol1 = 'position: sticky; top: 0; left: 120px; z-index: 20; background: #6f42c1;';
+                const stickyHeaderCol2 = 'position: sticky; top: 0; left: 420px; z-index: 20; background: #6f42c1;';
+                const stickyHeaderCol3 = 'position: sticky; top: 0; left: 640px; z-index: 20; background: #6f42c1;';
                 
                 html += '<div style="overflow-x: auto; margin-top: 20px;">';
                 html += '<table style="width: 100%; border-collapse: collapse; background: white;">';
                 html += '<thead><tr style="background: #6f42c1; color: white;">';
-                html += '<th style="padding: 12px; text-align: left; border: 1px solid #dee2e6;">Product #</th>';
-                html += '<th style="padding: 12px; text-align: left; border: 1px solid #dee2e6;">Description</th>';
-                html += '<th style="padding: 12px; text-align: left; border: 1px solid #dee2e6;">Brand</th>';
-                html += '<th style="padding: 12px; text-align: left; border: 1px solid #dee2e6;">Package Size</th>';
-                html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #28a745;" title="Beginning Inventory">Begin Inv</th>';
-                html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #ffc107;" title="Total Orders">Total Orders</th>';
-                html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #dc3545;" title="Ending Inventory">End Inv</th>';
-                html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #007bff; font-weight: bold;" title="Usage = Begin + Orders - End">USAGE</th>';
-                html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #6f42c1; color: white; font-weight: bold;" title="Cases Required (Usage ÷ Package Size)">Cases Required</th>';
+                html += '<th style="' + stickyHeaderCol0 + ' width: 120px; min-width: 120px; max-width: 120px; padding: 12px; text-align: left; border: 1px solid #dee2e6;">Product #</th>';
+                html += '<th style="' + stickyHeaderCol1 + ' width: 300px; min-width: 300px; max-width: 300px; padding: 12px; text-align: left; border: 1px solid #dee2e6;">Description</th>';
+                html += '<th style="' + stickyHeaderCol2 + ' width: 220px; min-width: 220px; max-width: 220px; padding: 12px; text-align: left; border: 1px solid #dee2e6;">Brand</th>';
+                html += '<th style="' + stickyHeaderCol3 + ' width: 160px; min-width: 160px; max-width: 160px; padding: 12px; text-align: left; border: 1px solid #dee2e6;">Package Size</th>';
+                html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #28a745;" title="Beginning Inventory">Begin Inv</th>';
+                html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #ffc107;" title="Total Orders">Total Orders</th>';
+                html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #dc3545;" title="Ending Inventory">End Inv</th>';
+                html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #007bff; font-weight: bold;" title="Usage = Begin + Orders - End">USAGE</th>';
+                html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #6f42c1; color: white; font-weight: bold;" title="Cases Required (Usage ÷ Package Size)">Cases Required</th>';
                 
                 // Add column for each date/location combo
                 sortedDates.forEach(date => {
@@ -4737,7 +6263,7 @@ Ask a question and the assistant will respond here.
                         let isOrder = types.has('order');
                         let isInventory = types.has('inventory');
                         let label = isInventory && isOrder ? 'INV+ORD' : isOrder ? 'ORDER' : 'INV';
-                        html += '<th style="padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #8e70c7;">' + date + '<br>(' + loc + ')<br><small>' + label + '</small></th>';
+                        html += '<th style="' + stickyHeaderStyle + ' padding: 12px; text-align: center; border: 1px solid #dee2e6; background: #8e70c7;">' + date + '<br>(' + loc + ')<br><small>' + label + '</small></th>';
                     });
                 });
                 
@@ -4745,27 +6271,99 @@ Ask a question and the assistant will respond here.
                 
                 data.products.forEach(product => {
                     html += '<tr style="border-bottom: 1px solid #dee2e6;">';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6;">' + product.product_number;
+                    html += '<td style="' + stickyLeftCol0 + ' width: 120px; min-width: 120px; max-width: 120px; padding: 10px; border: 1px solid #dee2e6;">' + product.product_number;
                     // Add Case Count badge if applicable
                     if (product.case_count_type && product.case_count_type.toUpperCase() === 'YES') {
                         html += '<br><span style="background: #ffc107; color: #000; padding: 2px 6px; border-radius: 3px; font-size: 0.75em; font-weight: bold;">CASE COUNT</span>';
                     }
                     html += '</td>';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6;">' + product.description + '</td>';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6;">' + product.brand + '</td>';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6;">' + product.package_size + '</td>';
+                    html += '<td style="' + stickyLeftCol1 + ' width: 300px; min-width: 300px; max-width: 300px; padding: 10px; border: 1px solid #dee2e6;">' + escapeHtml(product.description || '') + '</td>';
+                    html += '<td style="' + stickyLeftCol2 + ' width: 220px; min-width: 220px; max-width: 220px; padding: 10px; border: 1px solid #dee2e6;">' + escapeHtml(product.brand || '') + '</td>';
+
+                    html += '<td style="' + stickyLeftCol3 + ' width: 160px; min-width: 160px; max-width: 160px; padding: 10px; border: 1px solid #dee2e6; text-align:center;">';
+                    html += buildReportQuickCell(
+                        {
+                            edit_type: 'package_size',
+                            product_number: product.product_number
+                        },
+                        product.package_size || '',
+                        {
+                            inputType: 'text',
+                            inputValue: product.package_size || ''
+                        }
+                    );
+                    html += '</td>';
                     
                     // Add usage calculation columns
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #d4edda; font-weight: bold;">' + 
-                        (product.beginning_inventory || 0) + '</td>';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #fff3cd; font-weight: bold;">' + 
-                        (product.total_orders || 0) + '</td>';
-                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #f8d7da; font-weight: bold;">' + 
-                        (product.ending_inventory || 0) + '</td>';
+                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #d4edda; font-weight: bold;">';
+                    if (product.beginning_inventory_meta) {
+                        html += buildReportQuickCell(
+                            {
+                                edit_type: 'quantity',
+                                source_type: 'inventory',
+                                product_number: product.product_number,
+                                location: product.beginning_inventory_meta.location,
+                                date: product.beginning_inventory_meta.date
+                            },
+                            formatReportQuickValue(product.beginning_inventory || 0),
+                            {
+                                inputValue: product.beginning_inventory || 0,
+                                step: '0.25',
+                                min: '0'
+                            }
+                        );
+                    } else {
+                        html += formatReportQuickValue(product.beginning_inventory || 0);
+                    }
+                    html += '</td>';
+
+                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #fff3cd; font-weight: bold;">';
+                    if (product.total_orders_meta) {
+                        html += buildReportQuickCell(
+                            {
+                                edit_type: 'quantity',
+                                source_type: 'order',
+                                product_number: product.product_number,
+                                location: product.total_orders_meta.location,
+                                date: product.total_orders_meta.date
+                            },
+                            formatReportQuickValue(product.total_orders || 0),
+                            {
+                                inputValue: product.total_orders || 0,
+                                step: '0.25',
+                                min: '0'
+                            }
+                        );
+                    } else {
+                        html += formatReportQuickValue(product.total_orders || 0);
+                    }
+                    html += '</td>';
+
+                    html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #f8d7da; font-weight: bold;">';
+                    if (product.ending_inventory_meta) {
+                        html += buildReportQuickCell(
+                            {
+                                edit_type: 'quantity',
+                                source_type: 'inventory',
+                                product_number: product.product_number,
+                                location: product.ending_inventory_meta.location,
+                                date: product.ending_inventory_meta.date
+                            },
+                            formatReportQuickValue(product.ending_inventory || 0),
+                            {
+                                inputValue: product.ending_inventory || 0,
+                                step: '0.25',
+                                min: '0'
+                            }
+                        );
+                    } else {
+                        html += formatReportQuickValue(product.ending_inventory || 0);
+                    }
+                    html += '</td>';
                     html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #cce5ff; font-weight: bold; font-size: 1.1em;">' + 
-                        (product.usage || 0) + '</td>';
+                        formatReportQuickValue(product.usage || 0) + '</td>';
                     html += '<td style="padding: 10px; border: 1px solid #dee2e6; text-align: center; background: #e9d5ff; font-weight: bold; font-size: 1.1em;">' + 
-                        (product.cases_required || 0) + '</td>';
+                        formatReportQuickValue(product.cases_required || 0) + '</td>';
                     
                     // Create maps for inventory and orders
                     let productInventory = new Map();
@@ -4803,15 +6401,74 @@ Ask a question and the assistant will respond here.
                             if (types.has('inventory') && types.has('order')) {
                                 // Both inventory and order on same date
                                 bgColor = '#f0e5ff'; // Light purple blend
-                                displayValue = '<strong>' + (invQty || 0) + '</strong> / <strong style="color: #ff6f00;">' + (ordQty || 0) + '</strong>';
+                                displayValue = '<div style="display:flex; flex-direction:column; gap:6px;">';
+                                displayValue += '<div><small style="color:#495057;">INV</small> ' + buildReportQuickCell(
+                                    {
+                                        edit_type: 'quantity',
+                                        source_type: 'inventory',
+                                        product_number: product.product_number,
+                                        location: loc,
+                                        date: date
+                                    },
+                                    formatReportQuickValue(invQty || 0),
+                                    {
+                                        inputValue: invQty || 0,
+                                        step: '0.25',
+                                        min: '0'
+                                    }
+                                ) + '</div>';
+                                displayValue += '<div><small style="color:#ff6f00;">ORD</small> ' + buildReportQuickCell(
+                                    {
+                                        edit_type: 'quantity',
+                                        source_type: 'order',
+                                        product_number: product.product_number,
+                                        location: loc,
+                                        date: date
+                                    },
+                                    formatReportQuickValue(ordQty || 0),
+                                    {
+                                        inputValue: ordQty || 0,
+                                        step: '0.25',
+                                        min: '0'
+                                    }
+                                ) + '</div>';
+                                displayValue += '</div>';
                             } else if (types.has('order')) {
                                 // Order only
                                 bgColor = '#fff3e0'; // Light orange
-                                displayValue = '<strong style="color: #ff6f00;">' + (ordQty || 0) + '</strong>';
+                                displayValue = buildReportQuickCell(
+                                    {
+                                        edit_type: 'quantity',
+                                        source_type: 'order',
+                                        product_number: product.product_number,
+                                        location: loc,
+                                        date: date
+                                    },
+                                    formatReportQuickValue(ordQty || 0),
+                                    {
+                                        inputValue: ordQty || 0,
+                                        step: '0.25',
+                                        min: '0'
+                                    }
+                                );
                             } else {
                                 // Inventory only
                                 bgColor = '#e3f2fd'; // Light blue
-                                displayValue = '<strong>' + (invQty || 0) + '</strong>';
+                                displayValue = buildReportQuickCell(
+                                    {
+                                        edit_type: 'quantity',
+                                        source_type: 'inventory',
+                                        product_number: product.product_number,
+                                        location: loc,
+                                        date: date
+                                    },
+                                    formatReportQuickValue(invQty || 0),
+                                    {
+                                        inputValue: invQty || 0,
+                                        step: '0.25',
+                                        min: '0'
+                                    }
+                                );
                             }
                             
                             html += '<td style="padding: 10px; text-align: center; border: 1px solid #dee2e6; background: ' + bgColor + ';">';
@@ -4828,6 +6485,307 @@ Ask a question and the assistant will respond here.
             
             html += '</div>';
             document.getElementById('reportContent').innerHTML = html;
+        }
+
+        function generateWeeklyUsageReport() {
+            const location = document.getElementById('weeklyUsageLocation').value;
+            const startDate = document.getElementById('weeklyUsageStartDate').value;
+            const endDate = document.getElementById('weeklyUsageEndDate').value;
+            const container = document.getElementById('weeklyUsageContent');
+
+            if (!startDate || !endDate) {
+                container.innerHTML = '<div style="background: #fff3cd; color: #856404; padding: 12px; border-radius: 8px; margin-top: 10px;">Please select both start and end dates.</div>';
+                return;
+            }
+
+            if (startDate > endDate) {
+                container.innerHTML = '<div style="background: #f8d7da; color: #721c24; padding: 12px; border-radius: 8px; margin-top: 10px;">Start date must be before end date.</div>';
+                return;
+            }
+
+            container.innerHTML = '<div style="background: #e3f2fd; color: #0d47a1; padding: 12px; border-radius: 8px; margin-top: 10px;">Generating weekly usage report...</div>';
+            document.getElementById('exportWeeklyUsageBtn').style.display = 'none';
+
+            fetch(`/api/reports/weekly-usage?location=${encodeURIComponent(location)}&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Request failed with status ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    if (!data.success) {
+                        container.innerHTML = '<div style="background: #f8d7da; color: #721c24; padding: 12px; border-radius: 8px; margin-top: 10px;">Error: ' + (data.message || 'Failed to generate weekly usage report') + '</div>';
+                        return;
+                    }
+
+                    currentWeeklyUsageData = data;
+                    displayWeeklyUsageReport(data);
+                    document.getElementById('exportWeeklyUsageBtn').style.display = 'inline-block';
+                })
+                .catch(error => {
+                    console.error('Error generating weekly usage report:', error);
+                    container.innerHTML = '<div style="background: #f8d7da; color: #721c24; padding: 12px; border-radius: 8px; margin-top: 10px;">Error generating weekly usage report. Check console/network and try again.</div>';
+                });
+        }
+
+        function displayWeeklyUsageReport(data) {
+            const container = document.getElementById('weeklyUsageContent');
+            const rows = data.rows || [];
+            const used = data.windows_used || [];
+            const skipped = data.windows_skipped || [];
+
+            let html = '<div style="background: #f8f9fa; padding: 20px; border-radius: 10px; margin-top: 10px;">';
+            html += '<h3>Weekly Usage + Cash Control</h3>';
+            html += '<p><strong>Location:</strong> ' + (data.location || '') + '</p>';
+            html += '<p><strong>Date Range:</strong> ' + (data.start_date || '') + ' to ' + (data.end_date || '') + '</p>';
+            html += '<p><strong>Windows Used:</strong> ' + used.length + ' | <strong>Windows Skipped:</strong> ' + skipped.length + ' | <strong>Rows:</strong> ' + (data.total_rows || 0) + '</p>';
+
+            if (skipped.length > 0) {
+                html += '<div style="background:#fff3cd; color:#856404; padding:10px; border-radius:8px; margin:10px 0;">';
+                html += '<strong>Skipped windows:</strong> ' + skipped.map(w => (w.window_start + ' to ' + w.window_end)).join('; ');
+                html += '</div>';
+            }
+
+            if (rows.length === 0) {
+                html += '<p style="color:#6c757d;">No rows available for this range/location. Make sure both weekly boundary snapshots exist.</p>';
+                html += '</div>';
+                container.innerHTML = html;
+                return;
+            }
+
+            const latestWindowEnd = rows.reduce((latest, item) => {
+                const value = String(item.window_end || '');
+                return value > latest ? value : latest;
+            }, '');
+
+            const gateRows = rows
+                .filter(item => item.do_not_order && String(item.window_end || '') === latestWindowEnd)
+                .sort((a, b) => Number(b.excess_value || 0) - Number(a.excess_value || 0));
+
+            if (gateRows.length > 0) {
+                const topGateRows = gateRows.slice(0, 15);
+                const totalBlockedExcess = gateRows.reduce((sum, item) => sum + Number(item.excess_value || 0), 0);
+
+                html += '<div style="background:#fff3cd; border:2px solid #ffc107; color:#856404; padding:12px; border-radius:8px; margin:12px 0;">';
+                html += '<div style="font-weight:700; margin-bottom:8px;">&#9888;&#65039; Order Gate (Latest Window: ' + latestWindowEnd + ')</div>';
+                html += '<div style="margin-bottom:8px;">Do-not-order items: <strong>' + gateRows.length + '</strong> | Excess inventory value: <strong>$' + totalBlockedExcess.toFixed(2) + '</strong></div>';
+                html += '<div style="overflow-x:auto;">';
+                html += '<table style="width:100%; border-collapse:collapse; background:white;">';
+                html += '<thead><tr style="background:#ffecb3; color:#6d4c00;">';
+                html += '<th style="padding:6px; border:1px solid #f0d48a; text-align:left;">Product #</th>';
+                html += '<th style="padding:6px; border:1px solid #f0d48a; text-align:left;">Description</th>';
+                html += '<th style="padding:6px; border:1px solid #f0d48a; text-align:right;">DOS</th>';
+                html += '<th style="padding:6px; border:1px solid #f0d48a; text-align:right;">Suggested Order</th>';
+                html += '<th style="padding:6px; border:1px solid #f0d48a; text-align:right;">Excess $</th>';
+                html += '</tr></thead><tbody>';
+
+                topGateRows.forEach(item => {
+                    html += '<tr>';
+                    html += '<td style="padding:6px; border:1px solid #f6e3ad;">' + (item.product_number || '') + '</td>';
+                    html += '<td style="padding:6px; border:1px solid #f6e3ad;">' + escapeHtml(item.description || '') + '</td>';
+                    html += '<td style="padding:6px; border:1px solid #f6e3ad; text-align:right;">' + Number(item.days_of_supply || 0).toFixed(2) + '</td>';
+                    html += '<td style="padding:6px; border:1px solid #f6e3ad; text-align:right;">' + Number(item.suggested_order_qty || 0).toFixed(2) + '</td>';
+                    html += '<td style="padding:6px; border:1px solid #f6e3ad; text-align:right; font-weight:600;">$' + Number(item.excess_value || 0).toFixed(2) + '</td>';
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table></div>';
+                if (gateRows.length > topGateRows.length) {
+                    html += '<div style="margin-top:8px; font-size:0.9em;">Showing top ' + topGateRows.length + ' by excess dollars.</div>';
+                }
+                html += '</div>';
+            }
+
+            html += '<div style="overflow-x:auto; margin-top:14px;">';
+            html += '<table style="width: 100%; border-collapse: collapse; background: white;">';
+            html += '<thead><tr style="background: #1e88e5; color: white;">';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: left;">Product #</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: left;">Description</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: left;">Week Start</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: left;">Week End</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Begin</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Orders</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">End</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Usage</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Avg Daily (4w)</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">DOS</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Suggested Order</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">Excess $</th>';
+            html += '<th style="padding: 8px; border: 1px solid #dee2e6; text-align: center;">Do Not Order</th>';
+            html += '</tr></thead><tbody>';
+
+            rows.forEach(item => {
+                html += '<tr>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6;">' + (item.product_number || '') + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6;">' + escapeHtml(item.description || '') + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6;">' + (item.window_start || '') + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6;">' + (item.window_end || '') + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.beginning_inventory || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.total_orders || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.ending_inventory || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right; font-weight: 600;">' + (item.usage || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.avg_daily_usage_4w || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.days_of_supply || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.suggested_order_qty || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: right;">' + (item.excess_value || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center;">' + (item.do_not_order ? '&#9989;' : '&#10060;') + '</td>';
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function exportWeeklyUsageCSV() {
+            if (!currentWeeklyUsageData) {
+                alert('No weekly usage data to export');
+                return;
+            }
+
+            const location = document.getElementById('weeklyUsageLocation').value;
+            const startDate = document.getElementById('weeklyUsageStartDate').value;
+            const endDate = document.getElementById('weeklyUsageEndDate').value;
+
+            if (!location || !startDate || !endDate) {
+                alert('Please select location/start/end first');
+                return;
+            }
+
+            window.location.href = `/api/reports/weekly-usage/export?location=${encodeURIComponent(location)}&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
+        }
+
+        function generatePeriodUsageReport() {
+            const location = document.getElementById('periodUsageLocation').value;
+            const fromDate = document.getElementById('periodUsageFrom').value;
+            const toDate = document.getElementById('periodUsageTo').value;
+            const container = document.getElementById('periodUsageContent');
+
+            if (!fromDate || !toDate) {
+                container.innerHTML = '<div style="background:#fff3cd;color:#856404;padding:12px;border-radius:8px;">Please select both from and to dates.</div>';
+                return;
+            }
+            if (fromDate > toDate) {
+                container.innerHTML = '<div style="background:#f8d7da;color:#721c24;padding:12px;border-radius:8px;">From date must be before to date.</div>';
+                return;
+            }
+
+            container.innerHTML = '<div style="background:#e3f2fd;color:#0d47a1;padding:12px;border-radius:8px;">Calculating usage from inventory counts...</div>';
+            document.getElementById('exportPeriodUsageBtn').style.display = 'none';
+
+            fetch('/api/reports/period-usage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location: location, from_date: fromDate, to_date: toDate })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (!data.success) {
+                    container.innerHTML = '<div style="background:#f8d7da;color:#721c24;padding:12px;border-radius:8px;">Error: ' + (data.message || 'Failed to generate report') + '</div>';
+                    return;
+                }
+                currentPeriodUsageData = data;
+                displayPeriodUsageReport(data);
+                if ((data.rows || []).length > 0) {
+                    document.getElementById('exportPeriodUsageBtn').style.display = 'inline-block';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                container.innerHTML = '<div style="background:#f8d7da;color:#721c24;padding:12px;border-radius:8px;">Error generating report. Check console.</div>';
+            });
+        }
+
+        function displayPeriodUsageReport(data) {
+            const container = document.getElementById('periodUsageContent');
+            const rows = data.rows || [];
+            const periods = data.periods || [];
+            const countDates = data.count_dates_found || [];
+
+            let html = '<div style="background:#f8f9fa;padding:20px;border-radius:10px;margin-top:10px;">';
+            html += '<h3>Usage History \u2014 ' + escapeHtml(data.location || '') + '</h3>';
+            html += '<p><strong>Range:</strong> ' + (data.from_date || '') + ' to ' + (data.to_date || '') + '</p>';
+            html += '<p><strong>Count dates found:</strong> ' + countDates.length + ' &nbsp;|&nbsp; <strong>Periods:</strong> ' + periods.length + ' &nbsp;|&nbsp; <strong>Rows:</strong> ' + (data.total_rows || 0) + '</p>';
+
+            if (data.message) {
+                html += '<div style="background:#fff3cd;color:#856404;padding:12px;border-radius:8px;margin:10px 0;">' + escapeHtml(data.message) + '</div>';
+                html += '</div>';
+                container.innerHTML = html;
+                return;
+            }
+
+            const flagged = rows.filter(r => r.discrepancy_flag);
+            if (flagged.length > 0) {
+                const uniqueProds = [...new Set(flagged.map(r => r.product_number))];
+                html += '<div style="background:#f8d7da;border:2px solid #f5c6cb;color:#721c24;padding:12px;border-radius:8px;margin:10px 0;">';
+                html += '&#9888;&#65039; <strong>' + flagged.length + ' discrepancy flag(s)</strong> across <strong>' + uniqueProds.length + ' product(s)</strong>. ';
+                html += 'Ending inventory was higher than begin + orders received — possible unrecorded delivery or counting error. Highlighted red below.';
+                html += '</div>';
+            }
+
+            if (rows.length === 0) {
+                html += '<p style="color:#6c757d;">No rows to display.</p></div>';
+                container.innerHTML = html;
+                return;
+            }
+
+            html += '<div style="overflow-x:auto;margin-top:14px;"><table style="width:100%;border-collapse:collapse;background:white;">';
+            html += '<thead><tr style="background:#1e88e5;color:white;">';
+            const headers = ['Product #','Description','Group','Period From','Period To','Days','Begin','Orders In','End','Raw Usage','Usage','Daily Rate','Avg Daily Rate','\u26a0'];
+            const rightAlign = ['Days','Begin','Orders In','End','Raw Usage','Usage','Daily Rate','Avg Daily Rate'];
+            headers.forEach(h => {
+                const align = rightAlign.includes(h) ? 'right' : 'left';
+                html += '<th style="padding:8px;border:1px solid #dee2e6;text-align:' + align + ';">' + h + '</th>';
+            });
+            html += '</tr></thead><tbody>';
+
+            rows.forEach(item => {
+                const rowBg = item.discrepancy_flag ? 'background:#fff0f0;' : '';
+                const s = 'padding:8px;border:1px solid #dee2e6;';
+                html += '<tr style="' + rowBg + '">';
+                html += '<td style="' + s + '">' + (item.product_number || '') + '</td>';
+                html += '<td style="' + s + '">' + escapeHtml(item.description || '') + '</td>';
+                html += '<td style="' + s + '">' + escapeHtml(item.group || '') + '</td>';
+                html += '<td style="' + s + '">' + (item.period_from || '') + '</td>';
+                html += '<td style="' + s + '">' + (item.period_to || '') + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.days_in_period || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.beginning_inventory || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.orders_received || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.ending_inventory || 0) + '</td>';
+                const rawColor = item.discrepancy_flag ? 'color:#c0392b;font-weight:700;' : '';
+                html += '<td style="' + s + 'text-align:right;' + rawColor + '">' + (item.raw_usage || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;font-weight:600;">' + (item.usage || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.daily_rate || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:right;">' + (item.avg_daily_rate || 0) + '</td>';
+                html += '<td style="' + s + 'text-align:center;">' + (item.discrepancy_flag ? '&#9888;&#65039;' : '') + '</td>';
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div></div>';
+            container.innerHTML = html;
+        }
+
+        function exportPeriodUsageCSV() {
+            if (!currentPeriodUsageData) { alert('No data to export.'); return; }
+            const location = document.getElementById('periodUsageLocation').value;
+            const fromDate = document.getElementById('periodUsageFrom').value;
+            const toDate = document.getElementById('periodUsageTo').value;
+            fetch('/api/reports/period-usage/export', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location: location, from_date: fromDate, to_date: toDate })
+            })
+            .then(r => r.blob())
+            .then(blob => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'period_usage_' + location + '_' + fromDate + '_to_' + toDate + '.csv';
+                a.click();
+                URL.revokeObjectURL(url);
+            })
+            .catch(err => alert('Export failed: ' + err));
         }
 
         function generatePriceFluctuationReport() {
@@ -4962,215 +6920,6 @@ Ask a question and the assistant will respond here.
             window.URL.revokeObjectURL(url);
         }
 
-        function formatProductMixNumber(value, decimals = 2) {
-            const num = Number(value || 0);
-            if (Number.isNaN(num)) return '0';
-            if (Math.abs(num - Math.round(num)) < 0.000001) {
-                return String(Math.round(num));
-            }
-            return num.toFixed(decimals);
-        }
-
-        function processProductMixFile() {
-            const fileInput = document.getElementById('productMixFile');
-            const statusDiv = document.getElementById('productMixStatus');
-            const resultDiv = document.getElementById('productMixResults');
-            const exportBtn = document.getElementById('exportProductMixBtn');
-
-            if (!fileInput.files || !fileInput.files[0]) {
-                alert('Please select an Excel or CSV file first.');
-                return;
-            }
-
-            const formData = new FormData();
-            formData.append('file', fileInput.files[0]);
-            formData.append('sheet_name', 'Selected levels');
-
-            statusDiv.style.display = 'block';
-            statusDiv.style.background = '#d1ecf1';
-            statusDiv.style.color = '#0c5460';
-            statusDiv.textContent = 'Processing Product Mix file...';
-            resultDiv.innerHTML = '';
-            exportBtn.style.display = 'none';
-
-            fetch('/api/product-mix/process', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (!data.success) {
-                    statusDiv.style.background = '#f8d7da';
-                    statusDiv.style.color = '#721c24';
-                    statusDiv.textContent = data.message || 'Failed to process Product Mix file.';
-                    return;
-                }
-
-                lastProductMixData = data;
-                renderProductMixResults(data);
-
-                statusDiv.style.background = '#d4edda';
-                statusDiv.style.color = '#155724';
-                statusDiv.textContent = 'Product Mix processed: ' + (data.total_matches || 0) + ' matched menu item(s) across ' + (data.total_categories || 0) + ' categories.';
-                exportBtn.style.display = 'inline-block';
-            })
-            .catch(error => {
-                console.error('Product Mix processing error:', error);
-                statusDiv.style.background = '#f8d7da';
-                statusDiv.style.color = '#721c24';
-                statusDiv.textContent = 'Error processing Product Mix file.';
-            });
-        }
-
-        function updateProductMixInventory(categoryIndex, newValue) {
-            if (!lastProductMixData || !lastProductMixData.categories || !lastProductMixData.categories[categoryIndex]) {
-                return;
-            }
-
-            const parsed = Math.max(0, parseFloat(newValue || '0') || 0);
-            const category = lastProductMixData.categories[categoryIndex];
-            category.summary.item_inventory = parsed;
-            category.summary.total_required = Math.max(0, Math.ceil((category.summary.cases_round_up || 0) - parsed));
-            renderProductMixResults(lastProductMixData);
-        }
-
-        function renderProductMixResults(data) {
-            const resultDiv = document.getElementById('productMixResults');
-            const categories = (data && data.categories) ? data.categories : [];
-
-            if (categories.length === 0) {
-                resultDiv.innerHTML = '<div style="padding: 12px; border-radius: 8px; background: #f8d7da; color: #721c24;">No category data returned.</div>';
-                return;
-            }
-
-            let html = '<div style="background: #f8f9fa; border-radius: 10px; padding: 15px; margin-bottom: 15px;">';
-            html += '<strong>Source:</strong> ' + escapeHtml(String(data.source_file || 'Unknown')) + ' | ';
-            html += '<strong>Rows Read:</strong> ' + (data.rows_read || 0) + ' | ';
-            html += '<strong>Total Matches:</strong> ' + (data.total_matches || 0);
-            html += '</div>';
-
-            categories.forEach((category, index) => {
-                const matches = category.matches || [];
-                const summary = category.summary || {};
-                const bgColor = matches.length > 0 ? '#ffffff' : '#f8f9fa';
-
-                html += '<div style="border: 1px solid #dee2e6; border-radius: 10px; margin-bottom: 16px; overflow: hidden; background: ' + bgColor + ';">';
-                html += '<div style="background: #667eea; color: white; padding: 12px 14px; font-weight: 700;">';
-                html += escapeHtml(String(category.category_name || 'Unknown Category')) + ' (' + matches.length + ' matches)';
-                html += '</div>';
-
-                if (matches.length > 0) {
-                    html += '<div style="overflow-x: auto;">';
-                    html += '<table style="width: 100%; border-collapse: collapse;">';
-                    html += '<thead><tr style="background: #eef2ff;">';
-                    html += '<th style="padding: 8px; border-bottom: 1px solid #dee2e6; text-align: left;">Item Name</th>';
-                    html += '<th style="padding: 8px; border-bottom: 1px solid #dee2e6; text-align: center;">Qty Sold</th>';
-                    html += '<th style="padding: 8px; border-bottom: 1px solid #dee2e6; text-align: center;">Multiplier</th>';
-                    html += '<th style="padding: 8px; border-bottom: 1px solid #dee2e6; text-align: center;">Total</th>';
-                    html += '</tr></thead><tbody>';
-
-                    matches.forEach(item => {
-                        html += '<tr>';
-                        html += '<td style="padding: 8px; border-bottom: 1px solid #f1f3f5;">' + escapeHtml(String(item.item_name || '')) + '</td>';
-                        html += '<td style="padding: 8px; border-bottom: 1px solid #f1f3f5; text-align: center;">' + formatProductMixNumber(item.qty_sold, 2) + '</td>';
-                        html += '<td style="padding: 8px; border-bottom: 1px solid #f1f3f5; text-align: center;">' + formatProductMixNumber(item.multiplier, 2) + '</td>';
-                        html += '<td style="padding: 8px; border-bottom: 1px solid #f1f3f5; text-align: center; font-weight: 600;">' + formatProductMixNumber(item.total, 2) + '</td>';
-                        html += '</tr>';
-                    });
-
-                    html += '</tbody></table></div>';
-                } else {
-                    html += '<div style="padding: 12px; color: #6c757d;">No matching menu items found for this category.</div>';
-                }
-
-                html += '<div style="padding: 12px 14px; border-top: 1px solid #dee2e6; background: #fafbff;">';
-                html += '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px;">';
-                html += '<div><strong>Total Items:</strong> ' + formatProductMixNumber(summary.total_items, 2) + '</div>';
-                html += '<div><strong>Cases Required:</strong> ' + formatProductMixNumber(summary.cases_required, 2) + '</div>';
-                html += '<div><strong>Cases Round Up:</strong> ' + formatProductMixNumber(summary.cases_round_up, 0) + '</div>';
-                if (category.is_weight_based) {
-                    html += '<div><strong>Total Ounces:</strong> ' + formatProductMixNumber(summary.total_oz, 2) + '</div>';
-                    html += '<div><strong>Total Lbs:</strong> ' + formatProductMixNumber(summary.total_lbs, 2) + '</div>';
-                }
-                html += '<div>';
-                html += '<label style="font-weight: 600; margin-right: 6px;">Item Inventory:</label>';
-                html += '<input type="number" min="0" step="0.01" value="' + formatProductMixNumber(summary.item_inventory, 2) + '" ';
-                html += 'style="width: 90px; padding: 4px;" onchange="updateProductMixInventory(' + index + ', this.value)">';
-                html += '</div>';
-                html += '<div><strong>Total Required:</strong> ' + formatProductMixNumber(summary.total_required, 0) + '</div>';
-                html += '</div></div>';
-
-                html += '</div>';
-            });
-
-            resultDiv.innerHTML = html;
-        }
-
-        function productMixCsvEscape(value) {
-            return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
-        }
-
-        function exportProductMixCSV() {
-            if (!lastProductMixData || !lastProductMixData.categories) {
-                alert('No Product Mix data to export.');
-                return;
-            }
-
-            const newline = String.fromCharCode(10);
-            let csv = 'Category,Item Name,Qty Sold,Multiplier,Total,Total Items,Cases Required,Cases Round Up,Item Inventory,Total Required,Total Oz,Total Lbs' + newline;
-
-            lastProductMixData.categories.forEach(category => {
-                const categoryName = category.category_name || '';
-                const matches = category.matches || [];
-                const summary = category.summary || {};
-
-                if (matches.length === 0) {
-                    csv += [
-                        productMixCsvEscape(categoryName),
-                        productMixCsvEscape(''),
-                        productMixCsvEscape(''),
-                        productMixCsvEscape(''),
-                        productMixCsvEscape(''),
-                        productMixCsvEscape(formatProductMixNumber(summary.total_items, 2)),
-                        productMixCsvEscape(formatProductMixNumber(summary.cases_required, 2)),
-                        productMixCsvEscape(formatProductMixNumber(summary.cases_round_up, 0)),
-                        productMixCsvEscape(formatProductMixNumber(summary.item_inventory, 2)),
-                        productMixCsvEscape(formatProductMixNumber(summary.total_required, 0)),
-                        productMixCsvEscape(category.is_weight_based ? formatProductMixNumber(summary.total_oz, 2) : ''),
-                        productMixCsvEscape(category.is_weight_based ? formatProductMixNumber(summary.total_lbs, 2) : '')
-                    ].join(',') + newline;
-                    return;
-                }
-
-                matches.forEach((item, idx) => {
-                    csv += [
-                        productMixCsvEscape(categoryName),
-                        productMixCsvEscape(item.item_name || ''),
-                        productMixCsvEscape(formatProductMixNumber(item.qty_sold, 2)),
-                        productMixCsvEscape(formatProductMixNumber(item.multiplier, 2)),
-                        productMixCsvEscape(formatProductMixNumber(item.total, 2)),
-                        productMixCsvEscape(idx === 0 ? formatProductMixNumber(summary.total_items, 2) : ''),
-                        productMixCsvEscape(idx === 0 ? formatProductMixNumber(summary.cases_required, 2) : ''),
-                        productMixCsvEscape(idx === 0 ? formatProductMixNumber(summary.cases_round_up, 0) : ''),
-                        productMixCsvEscape(idx === 0 ? formatProductMixNumber(summary.item_inventory, 2) : ''),
-                        productMixCsvEscape(idx === 0 ? formatProductMixNumber(summary.total_required, 0) : ''),
-                        productMixCsvEscape(idx === 0 && category.is_weight_based ? formatProductMixNumber(summary.total_oz, 2) : ''),
-                        productMixCsvEscape(idx === 0 && category.is_weight_based ? formatProductMixNumber(summary.total_lbs, 2) : '')
-                    ].join(',') + newline;
-                });
-            });
-
-            const blob = new Blob([csv], { type: 'text/csv' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'product_mix_results.csv';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-        }
-        
         function exportReportToCSV() {
             if (!currentReportData || !currentReportData.products) {
                 alert('No report data to export');
@@ -5356,8 +7105,7 @@ Ask a question and the assistant will respond here.
         function displayForecast(data) {
             const contentDiv = document.getElementById('forecastContent');
             let rows = (data.results || []).filter(r => (r.predicted_demand || 0) > 0 || (r.recommended_order || 0) > 0);
-
-            rows.sort((a, b) => (b.recommended_order || 0) - (a.recommended_order || 0));
+            // Keep product-mix order from backend (do not sort by recommended order)
 
             let html = '<div style="background: #f8f9fa; padding: 20px; border-radius: 10px;">';
             html += '<h3>Forecast Summary</h3>';
@@ -5369,6 +7117,7 @@ Ask a question and the assistant will respond here.
             html += '<p><strong>Lookback:</strong> ' + data.lookback_days + ' days (from ' + data.history_start_date + ')</p>';
             html += '<p><strong>Latest Inventory Snapshot:</strong> ' + (data.latest_inventory_date || 'Not available') + '</p>';
             html += '<p><strong>Total Recommended Order:</strong> ' + (data.total_recommended_order || 0) + '</p>';
+            html += '<p><strong>Total Recommended Order (Rounded Up):</strong> ' + (data.total_recommended_order_rounded || 0) + '</p>';
             html += '<p><strong>High Risk Products:</strong> ' + (data.high_risk_products || 0) + '</p>';
 
             if (data.data_health) {
@@ -5404,6 +7153,7 @@ Ask a question and the assistant will respond here.
             html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Predicted Demand</th>';
             html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Current Inventory</th>';
             html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Recommended Order</th>';
+            html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Rounded Up Order</th>';
             html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Risk</th>';
             html += '<th style="padding: 10px; border: 1px solid #dee2e6; text-align: center;">Confidence</th>';
             html += '</tr></thead><tbody>';
@@ -5420,6 +7170,7 @@ Ask a question and the assistant will respond here.
                 html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center;">' + (item.predicted_demand || 0) + '</td>';
                 html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center;">' + (item.current_inventory || 0) + '</td>';
                 html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center; font-weight: bold;">' + (item.recommended_order || 0) + '</td>';
+                html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center; font-weight: bold; color: #6f42c1;">' + (item.recommended_order_rounded || 0) + '</td>';
                 html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center; background: ' + riskColor + ';">' + (item.risk_level || 'normal') + '</td>';
                 html += '<td style="padding: 8px; border: 1px solid #dee2e6; text-align: center;">' + (item.confidence || 'low') + '</td>';
                 html += '</tr>';
@@ -5435,7 +7186,7 @@ Ask a question and the assistant will respond here.
                 return;
             }
 
-            let csv = 'Product Number,Description,Brand,Group,Package Size,Predicted Demand,Current Inventory,Recommended Order,Risk Level,Confidence,History Events,Weekday Events\\n';
+            let csv = 'Product Number,Description,Brand,Group,Package Size,Predicted Demand,Current Inventory,Recommended Order,Rounded Up Order,Risk Level,Confidence,History Events,Weekday Events' + String.fromCharCode(10);
             lastForecastData.results.forEach(item => {
                 csv += '"' + (item.product_number || '') + '",';
                 csv += '"' + String(item.description || '').replace(/"/g, '""') + '",';
@@ -5445,6 +7196,7 @@ Ask a question and the assistant will respond here.
                 csv += '"' + (item.predicted_demand || 0) + '",';
                 csv += '"' + (item.current_inventory || 0) + '",';
                 csv += '"' + (item.recommended_order || 0) + '",';
+                csv += '"' + (item.recommended_order_rounded || 0) + '",';
                 csv += '"' + (item.risk_level || '') + '",';
                 csv += '"' + (item.confidence || '') + '",';
                 csv += '"' + (item.history_events || 0) + '",';
@@ -5471,12 +7223,6 @@ Ask a question and the assistant will respond here.
             setTimeout(() => {
                 msgDiv.style.display = 'none';
             }, 3000);
-        }
-
-        function clearAIHelp() {
-            document.getElementById('aiHelpQuestion').value = '';
-            document.getElementById('aiHelpResponse').textContent = 'Ask a question and the assistant will respond here.';
-            document.getElementById('aiHelpStatus').style.display = 'none';
         }
 
         function clearTransferAnalysis() {
@@ -5513,7 +7259,7 @@ Ask a question and the assistant will respond here.
             document.getElementById('exportTransferBtn').style.display = 'none';
             document.getElementById('exportTransferGroupedBtn').style.display = 'none';
 
-            fetch('/api/ai/transfer-analysis', {
+            fetch('/api/transfers/analyze', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
@@ -5690,60 +7436,6 @@ Ask a question and the assistant will respond here.
             window.URL.revokeObjectURL(url);
         }
 
-        function askAIHelp() {
-            const question = document.getElementById('aiHelpQuestion').value.trim();
-            const statusDiv = document.getElementById('aiHelpStatus');
-            const responseDiv = document.getElementById('aiHelpResponse');
-
-            if (!question) {
-                alert('Please enter a question first');
-                return;
-            }
-
-            const activeTab = document.querySelector('.tab-content.active');
-            const activeTabName = activeTab ? activeTab.id : '';
-            const inventoryDateElem = document.getElementById('inventoryDate');
-            const inventoryDate = inventoryDateElem ? inventoryDateElem.value : '';
-
-            statusDiv.style.display = 'block';
-            statusDiv.style.background = '#d1ecf1';
-            statusDiv.style.color = '#0c5460';
-            statusDiv.textContent = 'Getting AI help...';
-            responseDiv.textContent = '';
-
-            fetch('/api/ai/help', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    message: question,
-                    location: getSelectedLocation(),
-                    inventory_date: inventoryDate,
-                    active_tab: activeTabName
-                })
-            })
-            .then(response => response.json())
-            .then(result => {
-                if (result.success) {
-                    statusDiv.style.background = '#d4edda';
-                    statusDiv.style.color = '#155724';
-                    statusDiv.textContent = 'AI response ready';
-                    responseDiv.innerHTML = escapeHtml(result.reply);
-                } else {
-                    statusDiv.style.background = '#f8d7da';
-                    statusDiv.style.color = '#721c24';
-                    statusDiv.textContent = result.message || 'Unable to get AI help right now.';
-                    responseDiv.textContent = '';
-                }
-            })
-            .catch(error => {
-                console.error('AI help error:', error);
-                statusDiv.style.background = '#f8d7da';
-                statusDiv.style.color = '#721c24';
-                statusDiv.textContent = 'Error contacting AI help endpoint.';
-                responseDiv.textContent = '';
-            });
-        }
-        
         // Product Management Functions
         function displayProductList() {
             // Add timestamp to prevent caching
@@ -6021,82 +7713,104 @@ Ask a question and the assistant will respond here.
         // Inventory Upload Functions
         function uploadInventoryCSV() {
             const fileInput = document.getElementById('uploadInventoryCSV');
-            const file = fileInput.files[0];
+            const files = Array.from(fileInput.files);
             const location = document.getElementById('uploadLocation').value;
             const inventoryDate = document.getElementById('uploadInventoryDate').value;
             const statusDiv = document.getElementById('uploadStatus');
             const fileNameSpan = document.getElementById('selectedFileName');
-            
-            if (!file) return;
-            
-            // Show selected file name
-            fileNameSpan.textContent = file.name;
-            
-            // Show loading status
+
+            if (!files.length) return;
+
+            fileNameSpan.textContent = files.length === 1 ? files[0].name : files.length + ' files selected';
+
             statusDiv.style.display = 'block';
             statusDiv.style.background = '#d1ecf1';
             statusDiv.style.color = '#0c5460';
-            statusDiv.innerHTML = '⏳ Uploading inventory CSV...';
-            
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('location', location);
-            if (inventoryDate) {
-                formData.append('inventory_date', inventoryDate);
-            }
-            
-            fetch('/api/inventory/upload', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(result => {
-                if (result.success) {
-                    statusDiv.style.background = '#d4edda';
-                    statusDiv.style.color = '#155724';
-                    
-                    let message = '&#9989; ' + result.message;
-                    message += '<br><strong>Total Items:</strong> ' + result.total_items;
-                    message += '<br><strong>Matched Products:</strong> ' + result.matched_count;
-                    if (result.saved_dates_count) {
-                        message += '<br><strong>Saved Dates:</strong> ' + result.saved_dates_count;
+            statusDiv.innerHTML = '&#9203; Uploading ' + files.length + ' file(s)...';
+
+            // Upload files one at a time, collecting results
+            const results = [];
+            let totalMatched = 0;
+            let totalUnmatched = 0;
+            let totalDates = 0;
+
+            function uploadNext(index) {
+                if (index >= files.length) {
+                    // All done — render summary
+                    const allSuccess = results.every(r => r.success);
+                    statusDiv.style.background = allSuccess ? '#d4edda' : '#fff3cd';
+                    statusDiv.style.color = allSuccess ? '#155724' : '#856404';
+
+                    let html = (allSuccess ? '&#9989;' : '&#9888;') +
+                        ' Finished uploading ' + files.length + ' file(s). ' +
+                        totalMatched + ' total matched rows across ' + totalDates + ' date(s).';
+
+                    if (totalUnmatched > 0) {
+                        html += ' <strong>' + totalUnmatched + ' unmatched product(s)</strong> across all files.';
                     }
-                    if (result.saved_dates && result.saved_dates.length > 0) {
-                        message += '<br><em>Date sample: ' + result.saved_dates.slice(0, 5).join(', ') + '</em>';
-                    }
-                    if (result.invalid_date_rows > 0) {
-                        message += '<br><strong>Skipped (invalid date):</strong> ' + result.invalid_date_rows;
-                    }
-                    
-                    if (result.unmatched_count > 0) {
-                        message += '<br><strong>Unmatched Products:</strong> ' + result.unmatched_count;
-                        if (result.unmatched_products && result.unmatched_products.length > 0) {
-                            message += '<br><em>Sample unmatched: ' + result.unmatched_products.join(', ') + '</em>';
-                        }
-                    }
-                    
-                    statusDiv.innerHTML = message;
-                    
-                    // Refresh the inventories list
+
+                    html += '<table style="margin-top:10px;width:100%;border-collapse:collapse;font-size:0.9em">' +
+                        '<tr style="background:#e9ecef"><th style="padding:5px 8px;text-align:left">File</th>' +
+                        '<th style="padding:5px 8px;text-align:center">Status</th>' +
+                        '<th style="padding:5px 8px;text-align:center">Dates</th>' +
+                        '<th style="padding:5px 8px;text-align:center">Matched</th>' +
+                        '<th style="padding:5px 8px;text-align:left">Note</th></tr>';
+
+                    results.forEach(r => {
+                        const bg = r.success ? '' : 'background:#f8d7da';
+                        const icon = r.success ? '&#9989;' : '&#10060;';
+                        html += '<tr style="border-top:1px solid #dee2e6;' + bg + '">' +
+                            '<td style="padding:4px 8px">' + r.fileName + '</td>' +
+                            '<td style="padding:4px 8px;text-align:center">' + icon + '</td>' +
+                            '<td style="padding:4px 8px;text-align:center">' + (r.saved_dates_count || 0) + '</td>' +
+                            '<td style="padding:4px 8px;text-align:center">' + (r.matched_count || 0) + '</td>' +
+                            '<td style="padding:4px 8px;font-size:0.85em;color:#6c757d">' + (r.note || '') + '</td>' +
+                            '</tr>';
+                    });
+                    html += '</table>';
+                    statusDiv.innerHTML = html;
+
                     loadInventoriesList();
-                    
-                    // Reset file input after a delay
                     setTimeout(() => {
                         fileInput.value = '';
                         fileNameSpan.textContent = '';
                     }, 500);
-                } else {
-                    statusDiv.style.background = '#f8d7da';
-                    statusDiv.style.color = '#721c24';
-                    statusDiv.innerHTML = '&#10060; Error: ' + result.message;
+                    return;
                 }
-            })
-            .catch(error => {
-                console.error('Error uploading inventory CSV:', error);
-                statusDiv.style.background = '#f8d7da';
-                statusDiv.style.color = '#721c24';
-                statusDiv.innerHTML = '&#10060; Error uploading file: ' + error.message;
-            });
+
+                const file = files[index];
+                statusDiv.innerHTML = '&#9203; Uploading file ' + (index + 1) + ' of ' + files.length + ': <em>' + file.name + '</em>...';
+
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('location', location);
+                if (inventoryDate) formData.append('inventory_date', inventoryDate);
+
+                fetch('/api/inventory/upload', { method: 'POST', body: formData })
+                    .then(r => r.json())
+                    .then(result => {
+                        result.fileName = file.name;
+                        if (result.success) {
+                            totalMatched += result.matched_count || 0;
+                            totalUnmatched += result.unmatched_count || 0;
+                            totalDates += result.saved_dates_count || 0;
+                            const parts = [];
+                            if (result.saved_dates && result.saved_dates.length) parts.push(result.saved_dates.slice(0,3).join(', '));
+                            if (result.invalid_date_rows > 0) parts.push(result.invalid_date_rows + ' row(s) skipped');
+                            result.note = parts.join(' | ');
+                        } else {
+                            result.note = result.message;
+                        }
+                        results.push(result);
+                        uploadNext(index + 1);
+                    })
+                    .catch(err => {
+                        results.push({ fileName: file.name, success: false, note: err.message, matched_count: 0, saved_dates_count: 0 });
+                        uploadNext(index + 1);
+                    });
+            }
+
+            uploadNext(0);
         }
         
         // Order Management Functions
@@ -6142,11 +7856,17 @@ Ask a question and the assistant will respond here.
             const fileInput = document.getElementById('uploadInvoiceCSV');
             const file = fileInput.files[0];
             const location = document.getElementById('invoiceLocation').value;
-            const deliveryDate = document.getElementById('deliveryDate').value;
             const statusDiv = document.getElementById('invoiceUploadStatus');
             const fileNameSpan = document.getElementById('invoiceFileName');
             
             if (!file) return;
+            
+            // Auto-fill delivery date from filename if not already set
+            const dateField = document.getElementById('deliveryDate');
+            if (!dateField.value) {
+                dateField.value = dateFromFilename(file.name);
+            }
+            const deliveryDate = dateField.value;
             
             // Show selected file name
             fileNameSpan.textContent = 'Selected: ' + file.name;
@@ -6232,6 +7952,13 @@ Ask a question and the assistant will respond here.
         
         // Bulk Upload Functions
         let bulkInvoices = [];
+
+        // Parse YYYYMMDD from the start of a filename -> "YYYY-MM-DD"
+        function dateFromFilename(filename) {
+            const m = filename.match(/^(\\d{4})(\\d{2})(\\d{2})/);
+            if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+            return new Date().toISOString().split('T')[0]; // fallback: today
+        }
         
         function showSingleUpload() {
             document.getElementById('singleUploadSection').style.display = 'block';
@@ -6256,7 +7983,7 @@ Ask a question and the assistant will respond here.
                 if (file.name.endsWith('.csv')) {
                     bulkInvoices.push({
                         file: file,
-                        date: new Date().toISOString().split('T')[0], // Default to today
+                        date: dateFromFilename(file.name), // Parse date from filename
                         id: Date.now() + Math.random()
                     });
                 }
@@ -6558,69 +8285,99 @@ Ask a question and the assistant will respond here.
         
         // Invoice Import History Functions
         function loadInvoiceHistory() {
+            const errMsg = msg => {
+                // Show the error inside both location panels
+                document.getElementById('invoiceHistoryKingsville').innerHTML =
+                    '<p style="color: #d32f2f;">' + msg + '</p>';
+                document.getElementById('invoiceHistoryAlice').innerHTML =
+                    '<p style="color: #d32f2f;">' + msg + '</p>';
+            };
             fetch('/api/invoices/import-log')
                 .then(response => response.json())
                 .then(result => {
                     if (result.success) {
                         displayInvoiceHistory(result.imports);
                     } else {
-                        document.getElementById('invoiceHistoryContent').innerHTML = 
-                            '<p style="color: #d32f2f;">Error loading import history: ' + result.message + '</p>';
+                        errMsg('Error loading import history: ' + result.message);
                     }
                 })
                 .catch(error => {
                     console.error('Error loading invoice history:', error);
-                    document.getElementById('invoiceHistoryContent').innerHTML = 
-                        '<p style="color: #d32f2f;">Error loading import history</p>';
+                    errMsg('Error loading import history');
                 });
         }
         
         function displayInvoiceHistory(imports) {
-            const container = document.getElementById('invoiceHistoryContent');
-            
-            if (imports.length === 0) {
-                container.innerHTML = '<p style="color: #999;">No invoices have been imported yet.</p>';
-                return;
-            }
-            
-            let html = '<div style="max-height: 500px; overflow-y: auto;">';
-            html += '<table style="width: 100%; border-collapse: collapse;">';
-            html += '<thead><tr style="background: #2196f3; color: white; position: sticky; top: 0;">';
-            html += '<th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Import ID</th>';
-            html += '<th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Date/Time</th>';
-            html += '<th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Filename</th>';
-            html += '<th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Location</th>';
-            html += '<th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Delivery Date</th>';
-            html += '<th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Products</th>';
-            html += '<th style="padding: 10px; text-align: center; border: 1px solid #ddd;">New Items</th>';
-            html += '<th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Actions</th>';
-            html += '</tr></thead><tbody>';
-            
+            // Group all imports by location name
+            const byLocation = {};
             imports.forEach(imp => {
-                const timestamp = new Date(imp.timestamp).toLocaleString();
-                html += '<tr style="border-bottom: 1px solid #ddd;">';
-                html += '<td style="padding: 10px; border: 1px solid #ddd;"><code>' + imp.import_id + '</code></td>';
-                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + timestamp + '</td>';
-                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + imp.filename + '</td>';
-                html += '<td style="padding: 10px; border: 1px solid #ddd;">' + imp.location + '</td>';
-                html += '<td style="padding: 10px; border: 1px solid #ddd;"><strong>' + imp.delivery_date + '</strong></td>';
-                html += '<td style="padding: 10px; text-align: center; border: 1px solid #ddd;">' + imp.total_products + '</td>';
-                html += '<td style="padding: 10px; text-align: center; border: 1px solid #ddd;">';
-                if (imp.new_products_created > 0) {
-                    html += '<span style="color: #0056b3; font-weight: bold;">+' + imp.new_products_created + '</span>';
-                } else {
-                    html += '-';
-                }
-                html += '</td>';
-                html += '<td style="padding: 10px; text-align: center; border: 1px solid #ddd;">';
-                html += '<button onclick="viewInvoiceDetails(&quot;' + imp.import_id + '&quot;)" style="padding: 5px 10px; background: #4caf50; color: white; border: none; border-radius: 4px; cursor: pointer; margin-right: 5px;">View</button>';
-                html += '<button onclick="deleteInvoiceImport(&quot;' + imp.import_id + '&quot;)" style="padding: 5px 10px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">Delete</button>';
-                html += '</td>';
-                html += '</tr>';
+                const loc = (imp.location || 'Unknown').trim();
+                if (!byLocation[loc]) byLocation[loc] = [];
+                byLocation[loc].push(imp);
             });
-            
-            html += '</tbody></table></div>';
-            container.innerHTML = html;
+
+            // Build a table HTML string for one location's array of imports.
+            // headerColor is the sticky header background (matches the location banner).
+            function buildLocationTable(locImports, headerColor) {
+                if (locImports.length === 0) {
+                    return '<p style="color: #999; margin: 0;">No invoices imported for this location yet.</p>';
+                }
+
+                // Sort newest first so the most recent upload is at the top
+                locImports.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+                let html = '<div style="max-height: 420px; overflow-y: auto;">';
+                html += '<table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">';
+                html += '<thead><tr style="background:' + headerColor + '; color: white; position: sticky; top: 0;">';
+                html += '<th style="padding: 8px 10px; text-align: left; border: 1px solid #ddd; white-space: nowrap;">Import ID</th>';
+                html += '<th style="padding: 8px 10px; text-align: left; border: 1px solid #ddd; white-space: nowrap;">Date/Time</th>';
+                html += '<th style="padding: 8px 10px; text-align: left; border: 1px solid #ddd;">Filename</th>';
+                html += '<th style="padding: 8px 10px; text-align: left; border: 1px solid #ddd; white-space: nowrap;">Delivery Date</th>';
+                html += '<th style="padding: 8px 10px; text-align: center; border: 1px solid #ddd;">Products</th>';
+                html += '<th style="padding: 8px 10px; text-align: center; border: 1px solid #ddd;">New Items</th>';
+                html += '<th style="padding: 8px 10px; text-align: center; border: 1px solid #ddd;">Actions</th>';
+                html += '</tr></thead><tbody>';
+
+                locImports.forEach((imp, idx) => {
+                    const timestamp = new Date(imp.timestamp).toLocaleString();
+                    const rowBg = idx % 2 === 0 ? '#ffffff' : '#f9f9f9';
+                    html += '<tr style="background:' + rowBg + '; border-bottom: 1px solid #eee;">';
+                    html += '<td style="padding: 8px 10px; border: 1px solid #eee;"><code style="font-size:0.8em;">' + imp.import_id + '</code></td>';
+                    html += '<td style="padding: 8px 10px; border: 1px solid #eee; white-space: nowrap;">' + timestamp + '</td>';
+                    html += '<td style="padding: 8px 10px; border: 1px solid #eee;">' + imp.filename + '</td>';
+                    html += '<td style="padding: 8px 10px; border: 1px solid #eee; white-space: nowrap;"><strong>' + imp.delivery_date + '</strong></td>';
+                    html += '<td style="padding: 8px 10px; text-align: center; border: 1px solid #eee;">' + imp.total_products + '</td>';
+                    html += '<td style="padding: 8px 10px; text-align: center; border: 1px solid #eee;">';
+                    if (imp.new_products_created > 0) {
+                        html += '<span style="color: #0056b3; font-weight: bold;">+' + imp.new_products_created + '</span>';
+                    } else {
+                        html += '<span style="color: #999;">-</span>';
+                    }
+                    html += '</td>';
+                    html += '<td style="padding: 8px 10px; text-align: center; border: 1px solid #eee;">';
+                    html += '<button onclick="viewInvoiceDetails(&quot;' + imp.import_id + '&quot;)" style="padding: 4px 10px; background: #4caf50; color: white; border: none; border-radius: 4px; cursor: pointer; margin-right: 4px;">View</button>';
+                    html += '<button onclick="deleteInvoiceImport(&quot;' + imp.import_id + '&quot;)" style="padding: 4px 10px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">Delete</button>';
+                    html += '</td>';
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table></div>';
+                return html;
+            }
+
+            // Render Kingsville panel
+            const ksvImports = byLocation['Kingsville'] || [];
+            document.getElementById('invoiceHistoryKingsville').innerHTML =
+                buildLocationTable(ksvImports, '#1565c0');
+            document.getElementById('kingsvilleImportCount').textContent =
+                ksvImports.length + (ksvImports.length === 1 ? ' import' : ' imports');
+
+            // Render Alice panel
+            const aliceImports = byLocation['Alice'] || [];
+            document.getElementById('invoiceHistoryAlice').innerHTML =
+                buildLocationTable(aliceImports, '#2e7d32');
+            document.getElementById('aliceImportCount').textContent =
+                aliceImports.length + (aliceImports.length === 1 ? ' import' : ' imports');
         }
         
         function viewInvoiceDetails(importId) {
@@ -6745,6 +8502,412 @@ Ask a question and the assistant will respond here.
             });
         }
         
+        // =====================================================================
+        // ANALYTICS TAB — shared state
+        // =====================================================================
+        let lastMLTrendsData    = null;
+        let lastOrderImpactData = null;
+
+        function filterAnalyticsTable(contentId, keyword) {
+            var term = keyword.trim().toLowerCase();
+            var container = document.getElementById(contentId);
+            if (!container) return;
+
+            // Each group block is a <div> wrapping an <h3> header + table.
+            // Show/hide individual <tr> rows by matching the first <td> (item name)
+            // or the header text (group name).
+            var groupDivs = container.querySelectorAll('div[style*="margin-bottom"]');
+            groupDivs.forEach(function(groupDiv) {
+                var header = groupDiv.querySelector('h3');
+                var rows   = groupDiv.querySelectorAll('tbody tr');
+                if (!rows.length) return;
+
+                var groupText   = header ? header.textContent.toLowerCase() : '';
+                var groupMatch  = term === '' || groupText.indexOf(term) !== -1;
+                var visibleRows = 0;
+
+                rows.forEach(function(row) {
+                    var rowText = row.textContent.toLowerCase();
+                    var show    = term === '' || groupMatch || rowText.indexOf(term) !== -1;
+                    row.style.display = show ? '' : 'none';
+                    if (show) visibleRows++;
+                });
+
+                // Hide the whole group block if nothing in it matches
+                groupDiv.style.display = (term === '' || visibleRows > 0 || groupMatch) ? '' : 'none';
+            });
+        }
+
+        function showAnalyticsSubTab(name) {
+            var panels = { trends: 'analyticsTrendsPanel', impact: 'analyticsImpactPanel' };
+            Object.keys(panels).forEach(function(k) {
+                document.getElementById(panels[k]).style.display = (k === name) ? 'block' : 'none';
+                var btn = document.getElementById('analyticsSubTab-' + k);
+                if (k === name) {
+                    btn.style.background  = '#667eea';
+                    btn.style.color       = 'white';
+                    btn.style.borderColor = '#667eea';
+                } else {
+                    btn.style.background  = 'white';
+                    btn.style.color       = '#495057';
+                    btn.style.borderColor = '#dee2e6';
+                }
+            });
+        }
+
+        // =====================================================================
+        // ML TRENDS
+        // =====================================================================
+        function runMLTrends() {
+            var location   = document.getElementById('mlTrendsLocation').value;
+            var lookback   = parseInt(document.getElementById('mlTrendsLookback').value, 10) || 90;
+            var statusDiv  = document.getElementById('mlTrendsStatus');
+            var contentDiv = document.getElementById('mlTrendsContent');
+            var exportBtn  = document.getElementById('exportMLTrendsBtn');
+
+            statusDiv.style.display    = 'block';
+            statusDiv.style.background = '#d1ecf1';
+            statusDiv.style.color      = '#0c5460';
+            statusDiv.textContent      = 'Running ML analysis...';
+            contentDiv.innerHTML       = '';
+            exportBtn.style.display    = 'none';
+
+            fetch('/api/ml/trends', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location: location, lookback_days: lookback })
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.success) {
+                    statusDiv.style.background = '#f8d7da';
+                    statusDiv.style.color      = '#721c24';
+                    statusDiv.textContent      = data.message || 'Analysis failed.';
+                    return;
+                }
+                lastMLTrendsData = data;
+                renderMLTrends(data);
+                var s = data.summary || {};
+                statusDiv.style.background = '#d4edda';
+                statusDiv.style.color      = '#155724';
+                statusDiv.textContent =
+                    'Analyzed ' + (s.total_products_analyzed || 0) + ' products — ' +
+                    (s.increasing_trend || 0) + ' trending up, ' +
+                    (s.decreasing_trend || 0) + ' trending down. ' +
+                    'Latest inventory: ' + (s.latest_inventory_date || 'N/A');
+                exportBtn.style.display = 'inline-block';
+            })
+            .catch(function(err) {
+                statusDiv.style.background = '#f8d7da';
+                statusDiv.style.color      = '#721c24';
+                statusDiv.textContent      = 'Error: ' + err.message;
+            });
+        }
+
+        function renderMLTrends(data) {
+            var container = document.getElementById('mlTrendsContent');
+            var products  = data.products   || [];
+            var priceData = data.price_trends || [];
+            var s         = data.summary    || {};
+
+            if (products.length === 0) {
+                container.innerHTML = '<div style="padding:20px; color:#6c757d;">No data found for this location / lookback window.</div>';
+                return;
+            }
+
+            // Summary banner
+            var html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:20px;">';
+            var banners = [
+                { label: 'Analyzed',           val: s.total_products_analyzed || 0, bg: '#e8f4fd', color: '#1976d2' },
+                { label: '&#8593; Trending Up',  val: s.increasing_trend || 0,         bg: '#d4edda', color: '#155724' },
+                { label: '&#8595; Trending Down', val: s.decreasing_trend || 0,        bg: '#f8d7da', color: '#721c24' },
+                { label: 'Stable',             val: s.stable_trend || 0,               bg: '#f8f9fa', color: '#495057' },
+                { label: 'Volatile',           val: s.volatile_products || 0,          bg: '#fff3cd', color: '#856404' },
+                { label: 'High Confidence',    val: s.high_confidence_trends || 0,     bg: '#d1ecf1', color: '#0c5460' },
+            ];
+            banners.forEach(function(b) {
+                html += '<div style="background:' + b.bg + ';border-radius:10px;padding:14px;text-align:center;">';
+                html += '<div style="font-size:1.6em;font-weight:700;color:' + b.color + ';">' + b.val + '</div>';
+                html += '<div style="font-size:0.8em;color:' + b.color + ';">' + b.label + '</div>';
+                html += '</div>';
+            });
+            html += '</div>';
+
+            // Group products by category
+            var groups = {};
+            products.forEach(function(p) {
+                var g = p.group || 'Uncategorized';
+                if (!groups[g]) groups[g] = [];
+                groups[g].push(p);
+            });
+
+            Object.keys(groups).sort().forEach(function(group) {
+                html += '<div style="margin-bottom:20px;">';
+                html += '<h3 style="background:#667eea;color:white;padding:10px 14px;border-radius:8px 8px 0 0;margin:0;">' + escapeHtml(group) + '</h3>';
+                html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:white;">';
+                html += '<thead><tr style="background:#eef2ff;font-size:0.85em;">';
+                ['Description','Trend','Confidence','Mean Order Qty','Predicted Next','Current Stock','Busiest Day','Volatility','Data Pts'].forEach(function(h) {
+                    html += '<th style="padding:8px;border:1px solid #dee2e6;white-space:nowrap;">' + h + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+
+                groups[group].forEach(function(p) {
+                    var trendBg   = p.trend === 'increasing' ? '#d4edda' : p.trend === 'decreasing' ? '#f8d7da' : '#f8f9fa';
+                    var trendIcon = p.trend === 'increasing' ? '&#8593;' : p.trend === 'decreasing' ? '&#8595;' : '&#8594;';
+                    var confColor = p.confidence === 'high' ? '#155724' : p.confidence === 'medium' ? '#856404' : '#6c757d';
+                    var volColor  = p.volatility === 'volatile' ? '#721c24' : p.volatility === 'moderate' ? '#856404' : '#155724';
+
+                    html += '<tr>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;">' + escapeHtml(p.description) + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;background:' + trendBg + ';text-align:center;font-weight:600;">' + trendIcon + ' ' + p.trend + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;color:' + confColor + ';font-weight:600;">' + p.confidence + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + p.mean_order_qty + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;font-weight:600;">' + p.predicted_next_order + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + p.current_stock + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + (p.busiest_day || '&mdash;') + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;color:' + volColor + ';">' + p.volatility + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + p.data_points + '</td>';
+                    html += '</tr>';
+                });
+                html += '</tbody></table></div></div>';
+            });
+
+            // Price trends section
+            if (priceData.length > 0) {
+                html += '<div style="margin-top:24px;">';
+                html += '<h3 style="background:#ef6c00;color:white;padding:10px 14px;border-radius:8px 8px 0 0;margin:0;">Price Drift (Cost Trends)</h3>';
+                html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:white;">';
+                html += '<thead><tr style="background:#fff3e0;font-size:0.85em;">';
+                ['Description','Group','First Price','Latest Price','% Change','Trend','$/wk','Observations'].forEach(function(h) {
+                    html += '<th style="padding:8px;border:1px solid #dee2e6;">' + h + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+                priceData.forEach(function(p) {
+                    var bg   = p.trend === 'rising' ? '#fff3cd' : p.trend === 'falling' ? '#d4edda' : '#f8f9fa';
+                    var icon = p.trend === 'rising' ? '&#8593;' : p.trend === 'falling' ? '&#8595;' : '&#8594;';
+                    html += '<tr style="background:' + bg + ';">';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;">'     + escapeHtml(p.description) + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;">'     + escapeHtml(p.group) + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">$' + p.first_price + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;font-weight:600;">$' + p.latest_price + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;font-weight:700;">' + p.pct_change + '%</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + icon + ' ' + p.trend + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">$' + p.slope_per_week.toFixed(3) + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">' + p.observations + '</td>';
+                    html += '</tr>';
+                });
+                html += '</tbody></table></div></div>';
+            }
+
+            container.innerHTML = html;
+            document.getElementById('mlTrendsSearchBar').style.display = 'block';
+            document.getElementById('mlTrendsSearch').value = '';
+        }
+
+        function exportMLTrendsCSV() {
+            if (!lastMLTrendsData || !lastMLTrendsData.products) return;
+            var csv = 'Group,Description,Trend,Confidence,Mean Order Qty,Predicted Next Order,Current Stock,Busiest Day,Volatility,Data Points,R2\\n';
+            lastMLTrendsData.products.forEach(function(p) {
+                csv += '"' + String(p.group        ||'').replace(/"/g,'""') + '",';
+                csv += '"' + String(p.description  ||'').replace(/"/g,'""') + '",';
+                csv += '"' + (p.trend       ||'') + '",';
+                csv += '"' + (p.confidence  ||'') + '",';
+                csv += (p.mean_order_qty   ||0) + ',';
+                csv += (p.predicted_next_order||0) + ',';
+                csv += (p.current_stock    ||0) + ',';
+                csv += '"' + (p.busiest_day||'') + '",';
+                csv += '"' + (p.volatility ||'') + '",';
+                csv += (p.data_points||0) + ',';
+                csv += (p.r2||0) + '\\n';
+            });
+            var blob = new Blob([csv], { type: 'text/csv' });
+            var url  = window.URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = 'ml_trends.csv';
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); window.URL.revokeObjectURL(url);
+        }
+
+        // =====================================================================
+        // ORDER IMPACT
+        // =====================================================================
+        function runOrderImpact() {
+            var location      = document.getElementById('impactLocation').value;
+            var lookback      = parseInt(document.getElementById('impactLookback').value, 10) || 90;
+            var daysToCount   = parseInt(document.getElementById('impactDaysToCount').value, 10) || 7;
+            var statusDiv     = document.getElementById('impactStatus');
+            var contentDiv    = document.getElementById('impactContent');
+            var exportBtn     = document.getElementById('exportOrderImpactBtn');
+
+            statusDiv.style.display    = 'block';
+            statusDiv.style.background = '#d1ecf1';
+            statusDiv.style.color      = '#0c5460';
+            statusDiv.textContent      = 'Analyzing order impact...';
+            contentDiv.innerHTML       = '';
+            exportBtn.style.display    = 'none';
+
+            fetch('/api/ml/order-impact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ location: location, lookback_days: lookback, days_to_next_count: daysToCount })
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.success) {
+                    statusDiv.style.background = '#f8d7da';
+                    statusDiv.style.color      = '#721c24';
+                    statusDiv.textContent      = data.message || 'Analysis failed.';
+                    return;
+                }
+                lastOrderImpactData = data;
+                renderOrderImpact(data);
+                var s = data.summary || {};
+                statusDiv.style.background = '#d4edda';
+                statusDiv.style.color      = '#155724';
+                statusDiv.textContent =
+                    (s.total_products || 0) + ' products analyzed across ' +
+                    (s.periods_analyzed || 0) + ' inventory periods. ' +
+                    (s.products_run_out || 0) + ' will run out before next count. ' +
+                    (s.products_at_risk || 0) + ' low stock.';
+                exportBtn.style.display = 'inline-block';
+            })
+            .catch(function(err) {
+                statusDiv.style.background = '#f8d7da';
+                statusDiv.style.color      = '#721c24';
+                statusDiv.textContent      = 'Error: ' + err.message;
+            });
+        }
+
+        function renderOrderImpact(data) {
+            var container   = document.getElementById('impactContent');
+            var products    = data.products || [];
+            var daysToCount = data.days_to_next_count || 7;
+            var s           = data.summary || {};
+
+            if (products.length === 0) {
+                container.innerHTML = '<div style="padding:20px;color:#6c757d;">' +
+                    (s.message || 'No data found. Make sure you have both inventory snapshots and orders uploaded.') + '</div>';
+                return;
+            }
+
+            // Summary banner
+            var html = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px;">';
+            var banners = [
+                { label: 'Products Tracked',   val: s.total_products    || 0,            bg: '#e8f4fd', color: '#1976d2' },
+                { label: '&#128308; Will Run Out', val: s.products_run_out || 0,          bg: '#f8d7da', color: '#721c24' },
+                { label: '&#128993; Low Stock',    val: s.products_at_risk || 0,          bg: '#fff3cd', color: '#856404' },
+                { label: 'Periods Analyzed',   val: s.periods_analyzed  || 0,            bg: '#f8f9fa', color: '#495057' },
+                { label: 'Latest Count',       val: s.latest_inventory_date || '&mdash;', bg: '#d4edda', color: '#155724' },
+            ];
+            banners.forEach(function(b) {
+                html += '<div style="background:' + b.bg + ';border-radius:10px;padding:14px;text-align:center;">';
+                html += '<div style="font-size:1.4em;font-weight:700;color:' + b.color + ';">' + b.val + '</div>';
+                html += '<div style="font-size:0.8em;color:' + b.color + ';">' + b.label + '</div></div>';
+            });
+            html += '</div>';
+
+            // Color-coding legend
+            html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;font-size:0.85em;">';
+            html += '<span style="background:#d4edda;padding:4px 10px;border-radius:4px;">&#128994; Plenty of stock</span>';
+            html += '<span style="background:#fff3cd;padding:4px 10px;border-radius:4px;">&#128993; Getting low (3&ndash;' + (daysToCount + 3) + ' days)</span>';
+            html += '<span style="background:#f8d7da;padding:4px 10px;border-radius:4px;">&#128308; Runs out before count (&lt;3 days or negative)</span>';
+            html += '<span style="background:#e8f4fd;padding:4px 10px;border-radius:4px;">&#129001; No usage data yet</span>';
+            html += '</div>';
+
+            // Group products by category
+            var groups = {};
+            products.forEach(function(p) {
+                var g = p.group || 'Uncategorized';
+                if (!groups[g]) groups[g] = [];
+                groups[g].push(p);
+            });
+
+            Object.keys(groups).sort().forEach(function(group) {
+                html += '<div style="margin-bottom:24px;">';
+                html += '<h3 style="background:#ff8f00;color:white;padding:10px 14px;border-radius:8px 8px 0 0;margin:0;">' + escapeHtml(group) + '</h3>';
+                html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:white;">';
+                html += '<thead><tr style="background:#fff8e1;font-size:0.82em;">';
+                [
+                    'Item',
+                    'Current On-Hand',
+                    'Avg Cases / Order',
+                    'Avg Daily Use',
+                    'Pred. Next Order',
+                    'Est. On-Hand After Order',
+                    'Est. Remaining at Count',
+                    'Days Until Empty',
+                    'Periods'
+                ].forEach(function(h) {
+                    html += '<th style="padding:8px;border:1px solid #dee2e6;white-space:nowrap;">' + h + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+
+                groups[group].forEach(function(p) {
+                    var rowBg = '#ffffff';
+                    var rem  = p.projected_remaining_at_count;
+                    var rate = p.avg_daily_rate || 0;
+                    if (rem === null || rem === undefined) {
+                        rowBg = '#e8f4fd';   // no usage data
+                    } else if (rem <= 0 || (rate > 0 && rem < rate * 3)) {
+                        rowBg = '#f8d7da';   // runs out / critical
+                    } else if (rate > 0 && rem < rate * (daysToCount + 4)) {
+                        rowBg = '#fff3cd';   // getting low
+                    } else {
+                        rowBg = '#d4edda';   // healthy
+                    }
+
+                    var remDisplay  = (rem === null || rem === undefined) ? 'N/A'
+                        : (rem < 0
+                            ? '<span style="color:#721c24;font-weight:700;">&#9888; ' + rem + '</span>'
+                            : String(rem));
+                    var burnDisplay = (p.burn_down_days === null || p.burn_down_days === undefined)
+                        ? 'N/A' : p.burn_down_days + 'd';
+                    var dailyDisplay = rate > 0 ? rate.toFixed(2) : 'N/A';
+
+                    html += '<tr style="background:' + rowBg + ';">';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;font-weight:500;">'    + escapeHtml(p.description) + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">'  + p.current_stock + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">'  + p.avg_order_qty + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">'  + dailyDisplay + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;font-weight:600;">' + p.predicted_next_order + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">'  + (p.projected_on_hand_after_order !== null && p.projected_on_hand_after_order !== undefined ? p.projected_on_hand_after_order : 'N/A') + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;font-weight:700;">' + remDisplay + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;">'  + burnDisplay + '</td>';
+                    html += '<td style="padding:8px;border:1px solid #dee2e6;text-align:center;color:#6c757d;">' + p.periods_analyzed + '</td>';
+                    html += '</tr>';
+                });
+                html += '</tbody></table></div></div>';
+            });
+
+            container.innerHTML = html;
+            document.getElementById('impactSearchBar').style.display = 'block';
+            document.getElementById('impactSearch').value = '';
+        }
+
+        function exportOrderImpactCSV() {
+            if (!lastOrderImpactData || !lastOrderImpactData.products) return;
+            var csv = 'Group,Description,Current Stock,Avg Cases/Order,Avg Daily Use,Predicted Next Order,' +
+                      'Est On-Hand After Order,Est Remaining at Count,Days Until Empty,Periods Analyzed\\n';
+            lastOrderImpactData.products.forEach(function(p) {
+                csv += '"' + String(p.group        ||'').replace(/"/g,'""') + '",';
+                csv += '"' + String(p.description  ||'').replace(/"/g,'""') + '",';
+                csv += (p.current_stock    ||0) + ',';
+                csv += (p.avg_order_qty    ||0) + ',';
+                csv += (p.avg_daily_rate   ||0) + ',';
+                csv += (p.predicted_next_order||0) + ',';
+                csv += (p.projected_on_hand_after_order !== null && p.projected_on_hand_after_order !== undefined ? p.projected_on_hand_after_order : '') + ',';
+                csv += (p.projected_remaining_at_count  !== null && p.projected_remaining_at_count  !== undefined ? p.projected_remaining_at_count  : '') + ',';
+                csv += (p.burn_down_days !== null && p.burn_down_days !== undefined ? p.burn_down_days : '') + ',';
+                csv += (p.periods_analyzed||0) + '\\n';
+            });
+            var blob = new Blob([csv], { type: 'text/csv' });
+            var url  = window.URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = 'order_impact.csv';
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); window.URL.revokeObjectURL(url);
+        }
+
         function saveProductOrder() {
             const tbody = document.getElementById('productManagementTableBody');
             const rows = Array.from(tbody.rows);
@@ -6778,7 +8941,7 @@ Ask a question and the assistant will respond here.
 if __name__ == '__main__':
     # Load data on startup
     print("\n" + "="*60)
-    print("🏪 Inventory Control System - Loading Data...")
+    print("[*] Inventory Control 3 - Loading Data...")
     print("="*60)
     
     load_products()
@@ -6788,21 +8951,36 @@ if __name__ == '__main__':
     load_order_price_log()
     
     # Display what was loaded
-    print(f"\n📊 Data Summary:")
-    print(f"  • Products: {len(products_list)}")
-    print(f"  • Locations with orders: {len(order_data)}")
+    print(f"\n[*] Data Summary:")
+    print(f"  - Products: {len(products_list)}")
+    print(f"  - Locations with orders: {len(order_data)}")
     total_orders = sum(len(dates) for dates in order_data.values())
-    print(f"  • Total order dates: {total_orders}")
-    print(f"  • Invoice imports: {len(invoice_import_log)}")
-    print(f"  • Order price logs: {len(order_price_log)}")
+    print(f"  - Total order dates: {total_orders}")
+    print(f"  - Invoice imports: {len(invoice_import_log)}")
+    print(f"  - Order price logs: {len(order_price_log)}")
     
     print("\n" + "="*60)
-    print("🏪 Inventory Control System - Web Version")
+    print("[*] Inventory Control 3 - Web Version")
     print("="*60)
     print("\nServer starting...")
-    print("Access the application at: http://localhost:5002")
-    print("Or from another device: http://YOUR_IP:5002")
+    print("Access the application at: http://localhost:5003")
+    print("Or from another device: http://YOUR_IP:5003")
     print("\nPress CTRL+C to stop the server")
     print("="*60 + "\n")
     
-    app.run(debug=True, host='0.0.0.0', port=5002)
+    # extra_files: only watch .py files inside the project folder itself.
+    # This stops Flask's reloader from scanning the entire venv (scipy/sklearn
+    # have thousands of files that trigger endless restarts after a fresh install).
+    import glob
+    project_dir = os.path.dirname(os.path.abspath(__file__))
+    watch_files = glob.glob(os.path.join(project_dir, '*.py'))
+
+    app.run(
+        debug=True,
+        host='0.0.0.0',
+        port=5002,
+        extra_files=watch_files,    # only watch project .py files
+        use_reloader=True,
+        reloader_type='stat',       # 'stat' polls files instead of using watchdog;
+                                    # avoids the venv-scanning loop that watchdog causes
+    )

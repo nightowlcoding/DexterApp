@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - Product Mix Database{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h1><i class="fas fa-chart-line"></i> Analytics & Trends</h1>
+        <p class="text-muted">Product performance and trending analysis</p>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-body">
+                <form id="filterForm" class="row g-3">
+                    <div class="col-md-4">
+                        <label for="daysSelect" class="form-label">Time Period</label>
+                        <select id="daysSelect" name="days" class="form-select">
+                            <option value="7">Last 7 days</option>
+                            <option value="14">Last 14 days</option>
+                            <option value="30" selected>Last 30 days</option>
+                            <option value="60">Last 60 days</option>
+                            <option value="90">Last 90 days</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="limitSelect" class="form-label">Top Products</label>
+                        <select id="limitSelect" name="limit" class="form-select">
+                            <option value="5">Top 5</option>
+                            <option value="10" selected>Top 10</option>
+                            <option value="20">Top 20</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="locationInput" class="form-label">Location (Optional)</label>
+                        <input type="text" id="locationInput" name="location" class="form-control"
+                               placeholder="e.g., Kingsville">
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts -->
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-chart-bar"></i> Top Performing Products by Revenue</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="revenueChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="fas fa-arrow-up"></i> By Volume</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="volumeChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="fas fa-dollar-sign"></i> By Revenue</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="pieChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Trending Table -->
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0"><i class="fas fa-star"></i> Detailed Trends</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover" id="trendsTable">
+                        <thead>
+                            <tr>
+                                <th>Rank</th>
+                                <th>Product Name</th>
+                                <th>Category</th>
+                                <th>Total Qty</th>
+                                <th>Total Revenue</th>
+                                <th>Sales Days</th>
+                                <th>Avg Daily</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trendsBody">
+                            <tr>
+                                <td colspan="7" class="text-center text-muted">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let revenueChart, volumeChart, pieChart;
+
+document.addEventListener('DOMContentLoaded', function() {
+    const filterForm = document.getElementById('filterForm');
+    const daysSelect = document.getElementById('daysSelect');
+    const limitSelect = document.getElementById('limitSelect');
+
+    daysSelect.addEventListener('change', loadTrendingData);
+    limitSelect.addEventListener('change', loadTrendingData);
+
+    // Initialize charts
+    initCharts();
+
+    // Load initial data
+    loadTrendingData();
+});
+
+function initCharts() {
+    const ctx = document.getElementById('revenueChart').getContext('2d');
+    revenueChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Revenue',
+                data: [],
+                backgroundColor: 'rgba(75, 192, 192, 0.8)',
+                borderColor: 'rgba(75, 192, 192, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '$' + value;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    const ctx2 = document.getElementById('volumeChart').getContext('2d');
+    volumeChart = new Chart(ctx2, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Quantity Sold',
+                data: [],
+                backgroundColor: 'rgba(54, 162, 235, 0.8)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+
+    const ctx3 = document.getElementById('pieChart').getContext('2d');
+    pieChart = new Chart(ctx3, {
+        type: 'doughnut',
+        data: {
+            labels: [],
+            datasets: [{
+                data: [],
+                backgroundColor: [
+                    'rgba(255, 99, 132, 0.8)',
+                    'rgba(54, 162, 235, 0.8)',
+                    'rgba(255, 206, 86, 0.8)',
+                    'rgba(75, 192, 192, 0.8)',
+                    'rgba(153, 102, 255, 0.8)',
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true
+        }
+    });
+}
+
+async function loadTrendingData() {
+    try {
+        const days = document.getElementById('daysSelect').value;
+        const limit = document.getElementById('limitSelect').value;
+        const location = document.getElementById('locationInput').value || '';
+
+        let url = `/api/product-mix/trending?days=${days}&limit=${limit}`;
+        if (location) {
+            url += `&location_id=${encodeURIComponent(location)}`;
+        }
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (response.ok) {
+            updateCharts(data.trending_products);
+            updateTable(data.trending_products);
+        } else {
+            console.error('Error:', data.error);
+        }
+    } catch (error) {
+        console.error('Error loading trending data:', error);
+    }
+}
+
+function updateCharts(products) {
+    if (!products || products.length === 0) {
+        return;
+    }
+
+    // Get top 5 for bar charts
+    const topProducts = products.slice(0, 5);
+
+    const labels = topProducts.map(p => p.product_name.substring(0, 15));
+    const revenues = topProducts.map(p => p.total_revenue || 0);
+    const quantities = topProducts.map(p => p.total_qty || 0);
+
+    // Update revenue chart
+    revenueChart.data.labels = labels;
+    revenueChart.data.datasets[0].data = revenues;
+    revenueChart.update();
+
+    // Update volume chart
+    volumeChart.data.labels = labels;
+    volumeChart.data.datasets[0].data = quantities;
+    volumeChart.update();
+
+    // Update pie chart
+    pieChart.data.labels = labels;
+    pieChart.data.datasets[0].data = revenues;
+    pieChart.update();
+}
+
+function updateTable(products) {
+    const tbody = document.getElementById('trendsBody');
+    tbody.innerHTML = '';
+
+    products.forEach((product, index) => {
+        const row = `
+            <tr>
+                <td><span class="badge bg-primary">${index + 1}</span></td>
+                <td>
+                    <a href="/product/${product.product_id}">
+                        ${product.product_name}
+                    </a>
+                </td>
+                <td><small class="text-muted">${product.category_name || 'N/A'}</small></td>
+                <td><strong>${(product.total_qty || 0).toFixed(0)}</strong></td>
+                <td>${product.total_revenue ? '$' + (product.total_revenue).toFixed(2) : '-'}</td>
+                <td>${product.sales_days || 0}</td>
+                <td>${product.total_qty && product.sales_days ? '$' + ((product.total_qty / product.sales_days).toFixed(2)) : '-'}</td>
+            </tr>
+        `;
+        tbody.innerHTML += row;
+    });
+
+    if (products.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No data available</td></tr>';
+    }
+}
+</script>
+{% endblock %}

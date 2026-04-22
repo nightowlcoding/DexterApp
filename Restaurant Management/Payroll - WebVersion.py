@@ -2,10 +2,12 @@ from flask import Flask, render_template, request, send_file, redirect, url_for,
 import os
 import time
 
+# Startup timer.
 _STARTUP_T0 = time.perf_counter()
 
 
 def _startup_checkpoint(stage):
+    """Log startup progress."""
     elapsed = time.perf_counter() - _STARTUP_T0
     print(f"[startup] {elapsed:6.2f}s - {stage}")
 
@@ -19,6 +21,8 @@ from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 app.secret_key = 'payroll_secret_key'
+
+# App folders.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'uploads')
 RESULTS_FOLDER = os.path.join(BASE_DIR, 'results')
@@ -28,6 +32,8 @@ os.makedirs(RESULTS_FOLDER, exist_ok=True)
 _startup_checkpoint('Core imports and app setup complete')
 
 def process_payroll(csv_path):
+    """Process one payroll CSV and return totals plus sorted rows."""
+    # Keep only report columns.
     df = pd.read_csv(csv_path)
     columns_to_extract = [
         'Employee', 'Job Title', 'Regular Hours', 'Overtime Hours',
@@ -36,6 +42,7 @@ def process_payroll(csv_path):
     extracted_data = df[columns_to_extract]
 
     def reformat_employee_name(name):
+        """Change 'Last, First' to 'First Last'."""
         parts = [part.strip() for part in str(name).split(',')]
         if len(parts) == 2:
             return f"{parts[1]} {parts[0]}"
@@ -43,7 +50,7 @@ def process_payroll(csv_path):
 
     extracted_data.loc[:, 'Employee'] = extracted_data['Employee'].apply(reformat_employee_name)
 
-    # Set all columns to zero for MANAGER job titles, except for 'April Salinas' as MANAGER
+    # Zero manager values, except April Salinas.
     manager_mask = (
         (extracted_data['Job Title'].str.strip().str.upper() == 'MANAGER') &
         ~((extracted_data['Employee'].str.strip().str.upper() == 'APRIL SALINAS') & (extracted_data['Job Title'].str.strip().str.upper() == 'MANAGER'))
@@ -51,7 +58,7 @@ def process_payroll(csv_path):
     for col in ['Regular Hours', 'Overtime Hours', 'Declared Tips', 'Non-Cash Tips', 'Total Tips']:
         extracted_data.loc[manager_mask, col] = 0
 
-    # Add custom employees
+    # Add required fixed rows.
     new_row = {
         'Employee': 'Arnold Ramirez',
         'Job Title': 'General Manager',
@@ -70,9 +77,21 @@ def process_payroll(csv_path):
         'Non-Cash Tips': 0,
         'Total Tips': 0
     }
-    extracted_data = pd.concat([extracted_data, pd.DataFrame([new_row, new_row2])], ignore_index=True)
+    # Fixed weekly Media Admin row (15 regular hours).
+    new_row3 = {
+        'Employee': 'Lesli Rodriguez',
+        'Job Title': 'Media Admin',
+        'Regular Hours': 15,
+        'Overtime Hours': 0,
+        'Declared Tips': 0,
+        'Non-Cash Tips': 0,
+        'Total Tips': 0
+    }
 
-    # Calculate totals
+    # Append fixed rows.
+    extracted_data = pd.concat([extracted_data, pd.DataFrame([new_row, new_row2, new_row3])], ignore_index=True)
+
+    # Build totals row.
     totals = extracted_data.iloc[:, 2:].sum()
     total_combined_hours = float(totals['Regular Hours']) + float(totals['Overtime Hours'])
     totals_row = pd.DataFrame([{
@@ -90,6 +109,7 @@ def process_payroll(csv_path):
         sorted_data, totals_row
     ], ignore_index=True)
 
+    # Summary values.
     reg_hours = totals['Regular Hours']
     ot_hours = totals['Overtime Hours']
     total_hours = total_combined_hours
@@ -99,6 +119,7 @@ def process_payroll(csv_path):
     return reg_hours, ot_hours, total_hours, ot_pct, sorted_data
 
 def save_to_excel(df, out_path):
+    """Save report to Excel and format it."""
     from openpyxl.styles import PatternFill, Font
     df.to_excel(out_path, index=False)
     # Apply borders and fit to one page
@@ -111,7 +132,7 @@ def save_to_excel(df, out_path):
     yellow_fill = PatternFill(start_color="FFFF00", end_color="FFFF00", fill_type="solid")
     bold_font = Font(bold=True)
 
-    # Find duplicate employee names (consecutive rows)
+    # Highlight consecutive duplicate names.
     employee_col = 1  # 1-based index for openpyxl
     for row in range(2, max_row):  # skip header, 1-based
         emp1 = ws.cell(row=row, column=employee_col).value
@@ -124,7 +145,7 @@ def save_to_excel(df, out_path):
                     cell.fill = yellow_fill
                     cell.font = Font(bold=True)
 
-    # Add thick border around all data
+    # Add borders and center text.
     from openpyxl.styles import Alignment
     for row in range(1, max_row + 1):
         for col in range(1, max_col + 1):
@@ -147,10 +168,13 @@ def save_to_excel(df, out_path):
 
 @app.route('/', methods=['GET'])
 def index():
+    """Show upload page."""
     return render_template('index.html')
 
 @app.route('/process', methods=['POST'])
 def process():
+    """Process uploads and create downloadable Excel reports."""
+    # Form may have one file, both, or none.
     file1 = request.files.get('file1')
     file2 = request.files.get('file2')
     summary = ""
@@ -158,6 +182,7 @@ def process():
     preview1 = preview2 = None
 
     if file1 and file1.filename:
+        # Kingsville file.
         filename1 = secure_filename(file1.filename)
         path1 = os.path.join(UPLOAD_FOLDER, filename1)
         file1.save(path1)
@@ -173,6 +198,7 @@ def process():
         preview1 = df1_with_summary.to_html(classes="table table-bordered table-sm", index=False, border=0, justify="center")
 
     if file2 and file2.filename:
+        # Alice file.
         filename2 = secure_filename(file2.filename)
         path2 = os.path.join(UPLOAD_FOLDER, filename2)
         file2.save(path2)
@@ -195,6 +221,7 @@ def process():
 
 @app.route('/download/<filename>')
 def download(filename):
+    """Download a generated report file."""
     file_path = os.path.join(RESULTS_FOLDER, filename)
     if os.path.exists(file_path):
         return send_file(file_path, as_attachment=True)

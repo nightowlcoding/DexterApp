@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+
+{% block title %}Bulk Upload - Product Mix Database{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h1><i class="fas fa-cloud-upload-alt"></i> Bulk Upload Product Mix Data</h1>
+        <p class="text-muted">Upload multiple Excel files (up to 30 at a time)</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-folder"></i> Select Files</h5>
+            </div>
+            <div class="card-body">
+                <form id="uploadForm">
+                    <!-- File Input -->
+                    <div class="mb-3">
+                        <label for="fileInput" class="form-label">Excel Files (*.xlsx, *.xls)</label>
+                        <div class="input-group">
+                            <input type="file" id="fileInput" name="files" multiple accept=".xlsx,.xls,.csv"
+                                   class="form-control" required>
+                            <button class="btn btn-outline-secondary" type="button" id="clearBtn">Clear</button>
+                        </div>
+                        <small class="form-text text-muted">
+                            <i class="fas fa-info-circle"></i> Upload up to 30 files. Filenames should include dates (YYYY-MM-DD format).
+                        </small>
+                    </div>
+
+                    <!-- Location ID (optional) -->
+                    <div class="mb-3">
+                        <label for="locationInput" class="form-label">Location ID (Optional)</label>
+                        <input type="text" id="locationInput" name="location_id" class="form-control"
+                               placeholder="e.g., Kingsville, Main Store">
+                        <small class="form-text text-muted">For multi-location tracking</small>
+                    </div>
+
+                    <!-- File List -->
+                    <div class="mb-3">
+                        <label class="form-label">Selected Files</label>
+                        <div id="fileList" class="border rounded p-3" style="max-height: 300px; overflow-y: auto; background-color: #f8f9fa;">
+                            <p class="text-muted mb-0">No files selected</p>
+                        </div>
+                    </div>
+
+                    <!-- Buttons -->
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-start">
+                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                            <i class="fas fa-upload"></i> Upload Files
+                        </button>
+                        <button type="reset" class="btn btn-secondary" id="resetBtn">
+                            <i class="fas fa-redo"></i> Reset Form
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="col-md-4">
+        <div class="card mb-3">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0"><i class="fas fa-question-circle"></i> Instructions</h5>
+            </div>
+            <div class="card-body">
+                <h6>File Requirements:</h6>
+                <ul class="small mb-3">
+                    <li>Format: Excel (.xlsx, .xls) or CSV</li>
+                    <li>Include date in filename (e.g., <code>sales_2026-01-15.xlsx</code>)</li>
+                    <li>Columns: Item Name (H), Qty Sold (N)</li>
+                    <li>Max 30 files per upload</li>
+                </ul>
+
+                <h6>Date Format:</h6>
+                <p class="small text-muted mb-3">System extracts dates from filenames using format <code>YYYY-MM-DD</code></p>
+
+                <h6>What's Tracked:</h6>
+                <ul class="small">
+                    <li>✓ Product quantities sold</li>
+                    <li>✓ Revenue per product</li>
+                    <li>✓ Cost per product</li>
+                    <li>✓ Daily snapshots</li>
+                    <li>✓ 30-day trends</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Recent Uploads -->
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0"><i class="fas fa-history"></i> Recent Uploads</h5>
+            </div>
+            <div class="card-body p-0" style="max-height: 200px; overflow-y: auto;">
+                <div id="recentUploads" class="list-group list-group-flush">
+                    <p class="text-muted p-3 mb-0">Loading...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progress and Messages -->
+<div id="progressArea" style="display: none;" class="mt-4">
+    <div class="card">
+        <div class="card-body">
+            <div class="progress mb-3">
+                <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated"
+                     role="progressbar" style="width: 0%"></div>
+            </div>
+            <p id="progressText" class="mb-0 text-muted">Uploading...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Success Message -->
+<div id="successArea" style="display: none;" class="mt-4">
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <h4 class="alert-heading"><i class="fas fa-check-circle"></i> Upload Successful!</h4>
+        <p id="successMessage" class="mb-0"></p>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+</div>
+
+<!-- Error Message -->
+<div id="errorArea" style="display: none;" class="mt-4">
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <h4 class="alert-heading"><i class="fas fa-exclamation-circle"></i> Upload Failed</h4>
+        <p id="errorMessage" class="mb-0"></p>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const submitBtn = document.getElementById('submitBtn');
+    const uploadForm = document.getElementById('uploadForm');
+    const clearBtn = document.getElementById('clearBtn');
+    const progressArea = document.getElementById('progressArea');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const successArea = document.getElementById('successArea');
+    const errorArea = document.getElementById('errorArea');
+
+    // Update file list display
+    fileInput.addEventListener('change', updateFileList);
+    clearBtn.addEventListener('click', clearFiles);
+    uploadForm.addEventListener('submit', handleUpload);
+
+    function updateFileList() {
+        const files = Array.from(fileInput.files);
+
+        if (files.length === 0) {
+            fileList.innerHTML = '<p class="text-muted mb-0">No files selected</p>';
+            submitBtn.disabled = false;
+            return;
+        }
+
+        fileList.innerHTML = '<div class="list-group">';
+        files.forEach((file, index) => {
+            const size = (file.size / 1024 / 1024).toFixed(2);
+            fileList.innerHTML += `
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-1"><i class="fas fa-file-excel text-success"></i> ${file.name}</h6>
+                            <small class="text-muted">${size} MB</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeFile(${index})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+        fileList.innerHTML += '</div>';
+
+        submitBtn.disabled = files.length === 0;
+    }
+
+    function clearFiles() {
+        fileInput.value = '';
+        updateFileList();
+    }
+
+    function removeFile(index) {
+        const files = Array.from(fileInput.files);
+        files.splice(index, 1);
+
+        const dt = new DataTransfer();
+        files.forEach(file => dt.items.add(file));
+        fileInput.files = dt.files;
+        updateFileList();
+    }
+
+    async function handleUpload(e) {
+        e.preventDefault();
+
+        const files = fileInput.files;
+        if (files.length === 0) {
+            alert('Please select at least one file');
+            return;
+        }
+
+        if (files.length > 30) {
+            alert('Maximum 30 files allowed per upload');
+            return;
+        }
+
+        // Show progress
+        progressArea.style.display = 'block';
+        successArea.style.display = 'none';
+        errorArea.style.display = 'none';
+        submitBtn.disabled = true;
+
+        const formData = new FormData();
+        const locationId = document.getElementById('locationInput').value;
+
+        for (let file of files) {
+            formData.append('files', file);
+        }
+
+        if (locationId) {
+            formData.append('location_id', locationId);
+        }
+
+        try {
+            progressText.textContent = `Uploading ${files.length} file(s)...`;
+
+            const response = await fetch('/api/product-mix/bulk-upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (response.ok) {
+                progressBar.style.width = '100%';
+                progressText.textContent = 'Complete!';
+
+                setTimeout(() => {
+                    progressArea.style.display = 'none';
+                    successArea.style.display = 'block';
+
+                    let msg = `Successfully imported ${result.imported_count} records from ${files.length} file(s).`;
+                    if (result.error_count > 0) {
+                        msg += ` ${result.error_count} errors encountered.`;
+                    }
+                    document.getElementById('successMessage').innerHTML = msg;
+
+                    // Clear form
+                    uploadForm.reset();
+                    updateFileList();
+
+                    // Reload recent uploads
+                    loadRecentUploads();
+                }, 500);
+            } else {
+                progressArea.style.display = 'none';
+                errorArea.style.display = 'block';
+                document.getElementById('errorMessage').innerHTML = result.error || 'Upload failed';
+            }
+        } catch (error) {
+            progressArea.style.display = 'none';
+            errorArea.style.display = 'block';
+            document.getElementById('errorMessage').innerHTML = 'Network error: ' + error.message;
+        }
+
+        submitBtn.disabled = false;
+    }
+
+    // Load recent uploads
+    async function loadRecentUploads() {
+        try {
+            const response = await fetch('/api/product-mix/import-history?limit=5');
+            const data = await response.json();
+
+            const uploadsDiv = document.getElementById('recentUploads');
+
+            if (data.import_history && data.import_history.length > 0) {
+                uploadsDiv.innerHTML = '';
+                data.import_history.forEach(upload => {
+                    uploadsDiv.innerHTML += `
+                        <a href="/api/product-mix/upload-status/${upload.import_id}"
+                           class="list-group-item list-group-item-action" target="_blank">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h6 class="mb-1">${upload.filename}</h6>
+                                    <small class="text-muted">${new Date(upload.import_date).toLocaleDateString()}</small>
+                                </div>
+                                <span class="badge bg-success">${upload.num_records_imported}</span>
+                            </div>
+                        </a>
+                    `;
+                });
+            }
+        } catch (error) {
+            console.error('Error loading uploads:', error);
+        }
+    }
+
+    // Load recent uploads on page load
+    loadRecentUploads();
+});
+</script>
+{% endblock %}

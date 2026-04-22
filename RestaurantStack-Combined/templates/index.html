@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - RestaurantStack{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h2 class="fw-bold mb-1" style="color:var(--brand-red);">Welcome back, {{ session.get('username') }}</h2>
+    <p class="text-muted mb-0"><i class="bi bi-building me-1"></i>{{ session.get('company_name') }}</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <a class="feature-card" href="/operations/">
+            <div class="feature-icon" style="color:var(--brand-red);"><i class="bi bi-speedometer2"></i></div>
+            <h3>Operations</h3>
+            <p>Daily logs, cash manager, employee tracking, and shift reporting.</p>
+            <span class="btn btn-primary btn-sm align-self-start">Open Operations <i class="bi bi-arrow-right ms-1"></i></span>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a class="feature-card" href="/inventory/">
+            <div class="feature-icon" style="color:var(--brand-gold);"><i class="bi bi-box-seam"></i></div>
+            <h3>Inventory</h3>
+            <p>Product catalog, snapshot counts, order uploads, and invoice imports.</p>
+            <span class="btn btn-gold btn-sm align-self-start">Open Inventory <i class="bi bi-arrow-right ms-1"></i></span>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a class="feature-card" href="/admin/">
+            <div class="feature-icon" style="color:var(--brand-black);"><i class="bi bi-shield-lock"></i></div>
+            <h3>Admin</h3>
+            <p>Manage companies, locations, and team member access.</p>
+            <span class="btn btn-dark btn-sm align-self-start">Open Admin <i class="bi bi-arrow-right ms-1"></i></span>
+        </a>
+    </div>
+</div>
+{% endblock %}

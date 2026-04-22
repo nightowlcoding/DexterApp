@@ -23,12 +23,14 @@ Inventory Control 2/
 
 ### 1. Install Dependencies
 ```bash
-pip install flask pandas
+python -m venv venv
+venv\Scripts\activate  # Windows
+pip install -r requirements.txt
 ```
 
-Or using the requirements file:
+Or using direct installs:
 ```bash
-pip install -r requirements.txt
+pip install Flask pandas openpyxl numpy scikit-learn
 ```
 
 ### 2. Add Your Product CSV
@@ -44,6 +46,8 @@ The CSV should have these columns:
 ```bash
 python app.py
 ```
+
+On Windows, you can also double-click `start.bat` to auto-create/use local `venv`, install dependencies, and start the app.
 
 ### 4. Access the Application
 Open your browser and go to:

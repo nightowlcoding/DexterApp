@@ -1,25 +1,49 @@
 @echo off
 REM Inventory Control System Startup Script for Windows
 
+cd /d "%~dp0"
+
 echo Starting Inventory Control System...
 echo.
 
-REM Check if Python is installed
-python --version >nul 2>&1
-if errorlevel 1 (
-    echo Python is not installed. Please install Python 3 first.
+for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
+set "PYTHON_EXE=%ROOT_DIR%\venv\Scripts\python.exe"
+
+if not exist "%PYTHON_EXE%" (
+    echo Creating shared virtual environment at "%ROOT_DIR%\venv"...
+    py -3 -m venv "%ROOT_DIR%\venv" >nul 2>&1
+    if errorlevel 1 (
+        python -m venv "%ROOT_DIR%\venv" >nul 2>&1
+        if errorlevel 1 (
+            echo Python 3 is not installed or not found in PATH.
+            echo Install Python 3.11+ and run this script again.
+            pause
+            exit /b 1
+        )
+    )
+)
+
+if not exist "%PYTHON_EXE%" (
+    echo Failed to prepare shared Python environment.
     pause
     exit /b 1
 )
 
-REM Check if required packages are installed
+echo Using Python: %PYTHON_EXE%
 echo Checking dependencies...
-python -c "import flask, pandas" 2>nul
-if errorlevel 1 (
-    echo Installing required packages...
-    pip install -r requirements.txt
+"%PYTHON_EXE%" -m pip install --upgrade pip >nul
+
+if exist "requirements.txt" (
+    "%PYTHON_EXE%" -m pip install -r requirements.txt
     if errorlevel 1 (
-        echo Failed to install dependencies. Please run: pip install flask pandas
+        echo Failed to install dependencies from requirements.txt
+        pause
+        exit /b 1
+    )
+) else (
+    "%PYTHON_EXE%" -m pip install Flask pandas openpyxl numpy scikit-learn
+    if errorlevel 1 (
+        echo Failed to install default dependencies.
         pause
         exit /b 1
     )
@@ -36,6 +60,6 @@ REM Start the application
 echo All dependencies ready
 echo Starting server...
 echo.
-python app.py
+"%PYTHON_EXE%" app.py
 
 pause

@@ -1,0 +1,33 @@
+Subject: Net Sales, Payroll, & US Foods Report for week ending 4-4-26 -- BHB Kingsville & Alice
+
+Net Sales
+
+Big House Burgers Kingsville
+- Kingsville net sales visuals were generated from the uploaded PDF.
+- AI sales key points are unavailable because no OPENAI_API_KEY is configured.
+- Review the screenshots below and add any manual notes before drafting the email.
+
+Big House Burgers Alice
+- Alice net sales visuals were generated from the uploaded PDF.
+- AI sales key points are unavailable because no OPENAI_API_KEY is configured.
+- Review the screenshots below and add any manual notes before drafting the email.
+
+Payroll
+
+Big House Burgers Kingsville
+Total hours for the BHB Kingsville for the week is 1119.85 of which 30.91 or 2.76% is considered overtime.
+
+Big House Burgers Alice
+Total hours for the BHB Alice for the week is 759.28 of which 26.73 or 3.52% is considered overtime.
+
+US Food Order
+US Foods note was not provided.
+
+Closing
+
+Combined Weekly Summary
+- Combined sales key points are unavailable without AI analysis.
+- Payroll summaries and screenshots are still ready for review.
+- The email draft will fall back to a structured template.
+
+Thank you for your time

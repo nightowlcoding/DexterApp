@@ -1,20 +1,36 @@
 # Manager App Launcher (PowerShell)
-# This script activates the virtual environment and starts the Manager App
+# This script uses the shared AIO-Python\venv and starts the Manager App
 
 Write-Host "=========================================" -ForegroundColor Cyan
 Write-Host "  Manager App - Starting..." -ForegroundColor Cyan
 Write-Host "=========================================" -ForegroundColor Cyan
 Write-Host ""
 
-# Navigate to the AIO Programs folder
-Set-Location "C:\Users\arnol\OneDrive\Desktop\AIO Programs"
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $scriptDir
+$rootDir = (Resolve-Path (Join-Path $scriptDir "..\..")).Path
+$pythonExe = Join-Path $rootDir "venv\Scripts\python.exe"
 
-# Activate virtual environment
-Write-Host "Activating virtual environment..." -ForegroundColor Yellow
-& ".venv\Scripts\Activate.ps1"
+if (-not (Test-Path $pythonExe)) {
+    Write-Host "Shared venv not found. Creating at $rootDir\venv ..." -ForegroundColor Yellow
+    try {
+        py -3 -m venv (Join-Path $rootDir "venv")
+    } catch {
+        python -m venv (Join-Path $rootDir "venv")
+    }
+}
 
-# Navigate to Manager App folder
-Set-Location "AIO Python\Restaurant Management\Manager App"
+if (-not (Test-Path $pythonExe)) {
+    Write-Host "ERROR: Could not find or create shared venv at $rootDir\venv" -ForegroundColor Red
+    Read-Host "Press Enter to exit"
+    exit 1
+}
+
+& $pythonExe -m pip install --upgrade pip | Out-Null
+$rootRequirements = Join-Path $rootDir "requirements.txt"
+if (Test-Path $rootRequirements) {
+    & $pythonExe -m pip install -r $rootRequirements
+}
 
 # Start the application
 Write-Host ""
@@ -27,7 +43,7 @@ Write-Host "Press Ctrl+C to stop the server" -ForegroundColor Yellow
 Write-Host ""
 
 try {
-    python manager_app.py
+    & $pythonExe manager_app.py
 } catch {
     Write-Host ""
     Write-Host "ERROR: Application failed to start!" -ForegroundColor Red

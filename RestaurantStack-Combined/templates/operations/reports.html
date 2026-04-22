@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}Reports - Manager App{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="page-header mb-4">
+        <h1><i class="bi bi-graph-up me-2" style="color:var(--brand-gold);"></i>Reports &amp; Analytics</h1>
+        {% if locations %}
+        <select class="form-select" id="locationSelector" style="min-width:180px;" onchange="changeLocation()">
+            {% for location in locations %}
+            <option value="{{ location.id }}" {% if location.id == selected_location_id %}selected{% endif %}>{{ location.name }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3"><h5 class="mb-0">Report Filters</h5></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3"><label class="form-label">Start Date</label><input type="date" id="startDate" class="form-control" value="{{ available_dates[-1] if available_dates else '' }}"></div>
+                <div class="col-md-3"><label class="form-label">End Date</label><input type="date" id="endDate" class="form-control" value="{{ available_dates[0] if available_dates else '' }}"></div>
+                <div class="col-md-3">
+                    <label class="form-label">Report Type</label>
+                    <select id="reportType" class="form-select">
+                        <option value="daily">Daily Summary</option>
+                        <option value="employee">Employee Performance</option>
+                        <option value="cash">Cash Deductions</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-grid"><label class="form-label">&nbsp;</label><button class="btn btn-primary" onclick="generateReport()">Generate</button></div>
+                <div class="col-md-3"><label class="form-label">Shift Filter</label><select id="shiftFilter" class="form-select"><option value="Full">Full Day</option><option value="Day">Day</option><option value="Night">Night</option></select></div>
+                <div class="col-md-4" id="employeeNameWrap" style="display:none;"><label class="form-label">Employee Name</label><input id="employeeName" class="form-control" placeholder="Optional"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="reportStatus" class="small text-muted mb-2"></div>
+
+    <div class="card border-0 shadow-sm" id="reportCard" style="display:none;">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0" id="reportTitle">Report</h5>
+            <button class="btn btn-outline-secondary btn-sm" onclick="exportCsv()">Export CSV</button>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-striped mb-0" id="reportTable">
+                    <thead class="table-light" id="reportHead"></thead>
+                    <tbody id="reportBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentRows = [];
+
+function selectedLocationId() {
+    return document.getElementById('locationSelector')?.value || '{{ selected_location_id }}';
+}
+
+function changeLocation() {
+    const locationId = selectedLocationId();
+    window.location.href = `{{ url_for('operations.operations_reports') }}?location_id=${locationId}`;
+}
+
+function reportParams() {
+    const params = new URLSearchParams();
+    params.set('location_id', selectedLocationId());
+    params.set('start_date', document.getElementById('startDate').value || '');
+    params.set('end_date', document.getElementById('endDate').value || '');
+    params.set('shift_filter', document.getElementById('shiftFilter').value || 'Full');
+    const employeeName = document.getElementById('employeeName').value.trim();
+    if (employeeName) {
+        params.set('employee_name', employeeName);
+    }
+    return params;
+}
+
+function setStatus(message) {
+    document.getElementById('reportStatus').textContent = message;
+}
+
+function showTable(title, headHtml, bodyHtml, rows) {
+    document.getElementById('reportTitle').textContent = title;
+    document.getElementById('reportHead').innerHTML = headHtml;
+    document.getElementById('reportBody').innerHTML = bodyHtml;
+    document.getElementById('reportCard').style.display = 'block';
+    currentRows = rows;
+}
+
+async function generateReport() {
+    const type = document.getElementById('reportType').value;
+    const params = reportParams().toString();
+    setStatus('Generating report...');
+
+    if (type === 'daily') {
+        const res = await fetch(`/operations/api/reports/daily-summary?${params}`);
+        const data = await res.json();
+        const rows = data.data || [];
+        showTable(
+            'Daily Summary',
+            '<tr><th>Date</th><th>Shift</th><th>Employees</th><th>Total Sales</th><th>Total Cash</th><th>Total Tips</th><th>Deposit</th></tr>',
+            rows.map((row) => `<tr><td>${row.date}</td><td>${row.shift}</td><td>${row.employees}</td><td>$${row.total_sales.toFixed(2)}</td><td>$${row.total_cash.toFixed(2)}</td><td>$${row.total_tips.toFixed(2)}</td><td>$${row.deposit.toFixed(2)}</td></tr>`).join(''),
+            rows,
+        );
+        setStatus(`Loaded ${rows.length} daily rows.`);
+    } else if (type === 'employee') {
+        const res = await fetch(`/operations/api/reports/employee-performance?${params}`);
+        const data = await res.json();
+        const rows = data.data || [];
+        showTable(
+            'Employee Performance',
+            '<tr><th>Name</th><th>Shifts</th><th>Total Sales</th><th>Avg Sales</th><th>Total Tips</th><th>Tip %</th></tr>',
+            rows.map((row) => `<tr><td>${row.name}</td><td>${row.shifts_worked}</td><td>$${row.total_sales.toFixed(2)}</td><td>$${row.avg_sales.toFixed(2)}</td><td>$${row.total_tips.toFixed(2)}</td><td>${row.tip_percentage.toFixed(2)}%</td></tr>`).join(''),
+            rows,
+        );
+        setStatus(`Loaded ${rows.length} employees.`);
+    } else {
+        const res = await fetch(`/operations/api/reports/cash-deductions?${params}`);
+        const data = await res.json();
+        const rows = data.daily || [];
+        showTable(
+            'Cash Deductions',
+            '<tr><th>Date</th><th>Deductions</th></tr>',
+            rows.map((row) => `<tr><td>${row.date}</td><td>$${row.deductions.toFixed(2)}</td></tr>`).join(''),
+            rows,
+        );
+        setStatus(`Total deductions: $${(data.total_deductions || 0).toFixed(2)}`);
+    }
+}
+
+document.getElementById('reportType').addEventListener('change', (event) => {
+    document.getElementById('employeeNameWrap').style.display = event.target.value === 'employee' ? 'block' : 'none';
+});
+
+function exportCsv() {
+    if (!currentRows.length) {
+        return;
+    }
+    const headers = Object.keys(currentRows[0]);
+    const lines = [headers.join(',')];
+    currentRows.forEach((row) => {
+        lines.push(headers.map((header) => JSON.stringify(row[header] ?? '')).join(','));
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'report_export.csv';
+    link.click();
+}
+</script>
+{% endblock %}

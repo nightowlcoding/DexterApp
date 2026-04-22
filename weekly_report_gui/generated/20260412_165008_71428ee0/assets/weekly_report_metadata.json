@@ -1,0 +1,99 @@
+{
+  "session_id": "20260412_165008_71428ee0",
+  "subject": "Net Sales, Payroll, & US Foods Report for week ending [DATE] -- BHB Kingsville & Alice",
+  "gemini_prompt": "Write a ready-to-send weekly management email for Big House Burgers.\n\nUse only the facts visible in the attached weekly sales dashboard screenshots and the payroll summaries I provide.\nDo not invent facts.\nDo not estimate numbers unless they are clearly readable.\nDo not use opinions, hype, or emotional language.\nDo not mention AI, screenshots, attachments, limitations, or missing information unless necessary.\nIf a detail is unclear, keep the wording general and factual.\n\nMatch this exact output format:\n\nSubject: Net Sales, Payroll, & US Foods Report for week ending [DATE] -- BHB Kingsville & Alice\n\nNet Sales\n\nBig House Burgers Kingsville\n- Write 2 to 4 factual bullets based only on the Kingsville sales dashboard\n- Mention trends, sales mix, guest counts, or shift performance only if clearly supported by the visuals\n- Prefer concise management-report wording\n\nBig House Burgers Alice\n- Write 2 to 4 factual bullets based only on the Alice sales dashboard\n- Mention trends, sales mix, guest counts, or shift performance only if clearly supported by the visuals\n- Prefer concise management-report wording\n\nPayroll\n\nBig House Burgers Kingsville\n[Write one short paragraph using the Kingsville payroll summary I provide]\n\nBig House Burgers Alice\n[Write one short paragraph using the Alice payroll summary I provide]\n\nUS Food Order\n[Use this note exactly if provided]\n\nClosing\n\nCombined Weekly Summary\n- Write 2 to 4 factual bullets combining both locations\n- Keep the tone operational and professional\n- Do not exaggerate performance\n- Do not add recommendations unless they are directly supported by the data\n\nEnd with:\n\nThank you for your time\n\n[NAME]\n[TITLE]\n\n[EMAIL]\n[PHONE]\n\nUse this information:\n\nWeek ending: [WEEK ENDING]\n\nTo recipients: Not provided.\nCC recipients: Not provided.\n\nKingsville payroll summary: Kingsville payroll was not uploaded.\nAlice payroll summary: Alice payroll was not uploaded.\nAfter the payroll section, add this sentence exactly:\nWe wanna make a chart for assistant manager pay.\n\nUS Food Order note: Clod invoice will be in the attachments.\nSpecial payroll notes: None provided.\nAdditional management notes: None provided.\nKingsville labor report link: Not provided.\nAlice labor report link: Not provided.\n\nOptional reference bullets already prepared from the dashboards:\n\nKingsville reference bullets:\n- The Kingsville weekly sales dashboard is attached for review.\n- Sales by shift, guest counts, and category mix are included in the supporting screenshots.\n- Any notable sales movement can be reviewed directly from the attached dashboard panels.\n\nAlice reference bullets:\n- The Alice weekly sales dashboard is attached for review.\n- Sales by shift, guest counts, and category mix are included in the supporting screenshots.\n- Any notable sales movement can be reviewed directly from the attached dashboard panels.\n\nCombined reference bullets:\n- Weekly sales dashboards for both locations are attached for reference.\n- Payroll summaries for Kingsville and Alice are included below.\n- Supporting screenshots and payroll files are included with this draft.\n\nSender name: Arnoldo Ramirez, Jr.\nSender title: General Manager\nSender email: ArnoldRJr@gmail.com\nSender phone: 361-228-5821\n\nFinal rules:\n- Output only the completed email.\n- Keep it plain text.\n- Keep the wording professional, neutral, and non-opinionated.\n- Preserve the section titles exactly as written above.\n",
+  "ai_status": "AI analysis not configured. The draft was built from the uploaded files and standard report sections.",
+  "prompt_status": "Gemini email prompt generated from the uploaded files and report settings.",
+  "crop_info": {
+    "full_page": "net_sales_full.png",
+    "rows": {
+      "kingsville": "kingsville_row.png",
+      "alice": "alice_row.png"
+    },
+    "panels": {
+      "kingsville_overview": "kingsville_overview.png",
+      "kingsville_sales_by_shift": "kingsville_sales_by_shift.png",
+      "kingsville_guests_by_shift": "kingsville_guests_by_shift.png",
+      "kingsville_categories": "kingsville_categories.png",
+      "alice_overview": "alice_overview.png",
+      "alice_sales_by_shift": "alice_sales_by_shift.png",
+      "alice_guests_by_shift": "alice_guests_by_shift.png",
+      "alice_categories": "alice_categories.png"
+    },
+    "layout_debug": {
+      "row_bounds": [
+        [
+          0,
+          695
+        ],
+        [
+          695,
+          1371
+        ]
+      ],
+      "column_bounds": {
+        "overview": [
+          0,
+          1090
+        ],
+        "sales_by_shift": [
+          1090,
+          1812
+        ],
+        "guests_by_shift": [
+          1812,
+          2369
+        ],
+        "categories": [
+          2369,
+          2893
+        ]
+      }
+    }
+  },
+  "keypoints": {
+    "kingsville": [
+      "The Kingsville weekly sales dashboard is attached for review.",
+      "Sales by shift, guest counts, and category mix are included in the supporting screenshots.",
+      "Any notable sales movement can be reviewed directly from the attached dashboard panels."
+    ],
+    "alice": [
+      "The Alice weekly sales dashboard is attached for review.",
+      "Sales by shift, guest counts, and category mix are included in the supporting screenshots.",
+      "Any notable sales movement can be reviewed directly from the attached dashboard panels."
+    ],
+    "combined": [
+      "Weekly sales dashboards for both locations are attached for reference.",
+      "Payroll summaries for Kingsville and Alice are included below.",
+      "Supporting screenshots and payroll files are included with this draft."
+    ]
+  },
+  "form_values": {
+    "week_ending": "",
+    "to_recipients": "",
+    "cc_recipients": "",
+    "kingsville_labor_link": "",
+    "alice_labor_link": "",
+    "us_food_note": "Clod invoice will be in the attachments.",
+    "special_pay_notes": "",
+    "manual_context": "",
+    "sender_name": "Arnoldo Ramirez, Jr.",
+    "sender_title": "General Manager",
+    "sender_email": "ArnoldRJr@gmail.com",
+    "sender_phone": "361-228-5821"
+  },
+  "payroll_summaries": {},
+  "payroll_previews": {},
+  "attachment_files": [
+    "net_sales_full.png",
+    "kingsville_overview.png",
+    "kingsville_sales_by_shift.png",
+    "kingsville_guests_by_shift.png",
+    "kingsville_categories.png",
+    "alice_overview.png",
+    "alice_sales_by_shift.png",
+    "alice_guests_by_shift.png",
+    "alice_categories.png"
+  ],
+  "zip_name": "weekly_report_bundle.zip"
+}

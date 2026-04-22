@@ -1,0 +1,212 @@
+# Product Mix Database - Quick Reference
+
+## 🚀 Quick Start (5 Minutes)
+
+### 1. Start Server
+```bash
+cd "Restaurant Management"
+python product_mix_web/app.py
+# or use: run_product_mix_server.bat (Windows) / run_product_mix_server.sh (Linux/Mac)
+```
+
+### 2. Open Browser
+```
+http://localhost:5000
+```
+
+### 3. Upload Files
+- Click "Upload Data"
+- Select Excel files (up to 30)
+- Filenames must have date: `sales_2026-01-15.xlsx`
+- Click "Upload Files"
+
+## 📁 File Locations
+
+| Purpose | Location |
+|---------|----------|
+| **Database** | `product_mix_db/product_mix.db` |
+| **Web App** | `product_mix_web/app.py` |
+| **Documentation** | `product_mix_db/README.md` |
+| **Uploaded Files** | `product_mix_web/uploads/` |
+
+## 📊 Dashboard Pages
+
+| Page | URL | Purpose |
+|------|-----|---------|
+| Dashboard | `http://localhost:5000/` | Overview & stats |
+| Upload | `http://localhost:5000/upload` | Bulk import |
+| Analytics | `http://localhost:5000/trends` | Charts & trends |
+| Product Detail | `http://localhost:5000/product/<id>` | Individual product |
+
+## 🔌 API Endpoints
+
+### Most Used
+```
+POST   /api/product-mix/bulk-upload
+       Upload 30 files
+
+GET    /api/product-mix/trending?days=30&limit=10
+       Get top 10 products last 30 days
+
+GET    /api/product-mix/daily/2026-01-15
+       Get all products for a date
+
+GET    /api/product-mix/import-history
+       View upload history
+```
+
+## 📝 Excel File Format
+
+**Required:**
+- Column H: Item Name (e.g., "6pc Wings w Fries")
+- Column N: Qty Sold (e.g., 45)
+- Filename includes date: `sales_2026-01-15.xlsx`
+
+**Optional:**
+- Revenue data
+- Cost data
+- Unit price
+
+## 🔧 Common Tasks
+
+### View Trending Products
+1. Go to `/trends`
+2. Select time period (7/30/90 days)
+3. View charts and table
+
+### Upload Daily Files (30 at Once)
+1. Go to `/upload`
+2. Drag-drop Excel files
+3. Add location (optional)
+4. Click "Upload Files"
+5. Check progress
+
+### Track Specific Product
+1. Dashboard → Click product name
+2. Or navigate to `/product/<product_id>`
+3. View history chart and daily data
+
+### Export Data via API
+```
+GET /api/product-mix/trending?days=30
+# Returns JSON with top products
+```
+
+## 🐛 Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| Flask won't start | `pip install flask pandas openpyxl` |
+| Port 5000 in use | Change port in `app.py` line 500 |
+| Database locked | Restart app, lock is auto-released |
+| Files not importing | Check filename has date (YYYY-MM-DD) |
+| Charts not showing | Ensure JavaScript enabled in browser |
+
+## 📊 12 Product Categories
+
+1. Chicken Wings
+2. Beef Cutlets
+3. Chicken Boneless
+4. Chicken Breast 6oz
+5. Burger Patties
+6. Ribeye Roll
+7. Shrimp 41-50 (Small)
+8. Shrimp 16-20 (Large)
+9. Catfish
+10. Philly Beef
+11. 40ct Baked Potatoes
+12. Hot Dogs
+
+## 🗄️ Database Schema
+
+**Tables:**
+- `product_categories` - 12 categories
+- `products` - Menu items (auto-populated)
+- `daily_product_mix` - Your tracking data
+- `import_runs` - Upload history
+- `product_trends` - Aggregated analytics
+
+## 💡 Pro Tips
+
+### Bulk Import Best Practice
+- Name files consistently: `sales_YYYY-MM-DD.xlsx`
+- Group by 30 files per upload
+- Use same location name for multi-location
+- Check error report after upload
+
+### Analytics Tips
+- 30-day view best for trends
+- Filter by location for site-specific data
+- Click products to see detailed history
+- Revenue calculations automatic
+
+### API Usage
+- All endpoints return JSON
+- Filter by: `days`, `limit`, `location_id`
+- Use for integration with other tools
+- No authentication required (local)
+
+## 🖥️ System Requirements
+
+- Python 3.8+
+- Flask, pandas, openpyxl (auto-installed)
+- Modern web browser (Chrome, Firefox, Safari, Edge)
+- 100MB disk space
+
+## 📚 Documentation
+
+| Resource | File |
+|----------|------|
+| Full Guide | `product_mix_db/README.md` |
+| Setup Guide | `PRODUCT_MIX_DATABASE_SETUP.md` |
+| Demo Script | `product_mix_db/QUICKSTART.py` |
+| Test Suite | `product_mix_db/TEST.py` |
+
+## ⌨️ Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| Ctrl+C | Stop Flask server |
+| F12 | Open browser developer tools |
+| Ctrl+Shift+Delete | Clear browser cache |
+
+## 🔄 Workflow Example
+
+```
+1. Prepare 30 daily Excel files
+   - sales_2026-01-15.xlsx
+   - sales_2026-01-16.xlsx
+   - ... (30 files total)
+
+2. Open http://localhost:5000/upload
+
+3. Select all 30 files
+
+4. Click "Upload Files"
+   - ~1-2 min processing
+
+5. See results:
+   - 900+ records imported (30 days × 30 items)
+   - 0 errors (if format correct)
+
+6. View in Dashboard or Analytics
+   - 30-day trends
+   - Top products
+   - Revenue tracking
+
+7. Next day: Repeat with new 30 files
+```
+
+## 📞 Support
+
+Need help? Check these files in order:
+1. `PRODUCT_MIX_DATABASE_SETUP.md` - Getting started
+2. `product_mix_db/README.md` - Full documentation
+3. `product_mix_db/TEST.py` - Examples & verification
+4. `product_mix_db/QUICKSTART.py` - Usage examples
+
+---
+
+**Happy Tracking!** 📊
+
+For full details, see `PRODUCT_MIX_DATABASE_COMPLETE.md`

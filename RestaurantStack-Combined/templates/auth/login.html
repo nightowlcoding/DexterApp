@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Login - RestaurantStack{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+    <div class="auth-card">
+        <div class="auth-brand">
+            <i class="bi bi-stack brand-icon"></i>
+            <h1>RestaurantStack</h1>
+            <p>Sign in to your account</p>
+        </div>
+
+        {% if error %}
+            <div class="alert alert-danger">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST">
+            <div class="form-floating mb-3">
+                <input type="text" class="form-control" id="username" name="username"
+                       placeholder="Username" required autofocus>
+                <label for="username"><i class="bi bi-person me-1"></i>Username</label>
+            </div>
+
+            <div class="input-group mb-4">
+                <div class="form-floating flex-grow-1">
+                    <input type="password" class="form-control" id="password" name="password"
+                           placeholder="Password" required style="border-right:0;">
+                    <label for="password"><i class="bi bi-lock me-1"></i>Password</label>
+                </div>
+                <button class="btn btn-outline-secondary pw-toggle" type="button"
+                        onclick="togglePw('password', this)" tabindex="-1">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 py-2 fs-6 mb-3">Sign In</button>
+
+            <p class="text-center mb-0" style="font-size:0.9rem;">
+                Don't have an account? <a class="auth-link" href="/auth/register">Register here</a>
+            </p>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function togglePw(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
+    } else {
+        inp.type = 'password';
+        btn.innerHTML = '<i class="bi bi-eye"></i>';
+    }
+}
+</script>
+{% endblock %}

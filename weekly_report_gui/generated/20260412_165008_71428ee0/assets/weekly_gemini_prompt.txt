@@ -1,0 +1,99 @@
+Write a ready-to-send weekly management email for Big House Burgers.
+
+Use only the facts visible in the attached weekly sales dashboard screenshots and the payroll summaries I provide.
+Do not invent facts.
+Do not estimate numbers unless they are clearly readable.
+Do not use opinions, hype, or emotional language.
+Do not mention AI, screenshots, attachments, limitations, or missing information unless necessary.
+If a detail is unclear, keep the wording general and factual.
+
+Match this exact output format:
+
+Subject: Net Sales, Payroll, & US Foods Report for week ending [DATE] -- BHB Kingsville & Alice
+
+Net Sales
+
+Big House Burgers Kingsville
+- Write 2 to 4 factual bullets based only on the Kingsville sales dashboard
+- Mention trends, sales mix, guest counts, or shift performance only if clearly supported by the visuals
+- Prefer concise management-report wording
+
+Big House Burgers Alice
+- Write 2 to 4 factual bullets based only on the Alice sales dashboard
+- Mention trends, sales mix, guest counts, or shift performance only if clearly supported by the visuals
+- Prefer concise management-report wording
+
+Payroll
+
+Big House Burgers Kingsville
+[Write one short paragraph using the Kingsville payroll summary I provide]
+
+Big House Burgers Alice
+[Write one short paragraph using the Alice payroll summary I provide]
+
+US Food Order
+[Use this note exactly if provided]
+
+Closing
+
+Combined Weekly Summary
+- Write 2 to 4 factual bullets combining both locations
+- Keep the tone operational and professional
+- Do not exaggerate performance
+- Do not add recommendations unless they are directly supported by the data
+
+End with:
+
+Thank you for your time
+
+[NAME]
+[TITLE]
+
+[EMAIL]
+[PHONE]
+
+Use this information:
+
+Week ending: [WEEK ENDING]
+
+To recipients: Not provided.
+CC recipients: Not provided.
+
+Kingsville payroll summary: Kingsville payroll was not uploaded.
+Alice payroll summary: Alice payroll was not uploaded.
+After the payroll section, add this sentence exactly:
+We wanna make a chart for assistant manager pay.
+
+US Food Order note: Clod invoice will be in the attachments.
+Special payroll notes: None provided.
+Additional management notes: None provided.
+Kingsville labor report link: Not provided.
+Alice labor report link: Not provided.
+
+Optional reference bullets already prepared from the dashboards:
+
+Kingsville reference bullets:
+- The Kingsville weekly sales dashboard is attached for review.
+- Sales by shift, guest counts, and category mix are included in the supporting screenshots.
+- Any notable sales movement can be reviewed directly from the attached dashboard panels.
+
+Alice reference bullets:
+- The Alice weekly sales dashboard is attached for review.
+- Sales by shift, guest counts, and category mix are included in the supporting screenshots.
+- Any notable sales movement can be reviewed directly from the attached dashboard panels.
+
+Combined reference bullets:
+- Weekly sales dashboards for both locations are attached for reference.
+- Payroll summaries for Kingsville and Alice are included below.
+- Supporting screenshots and payroll files are included with this draft.
+
+Sender name: Arnoldo Ramirez, Jr.
+Sender title: General Manager
+Sender email: ArnoldRJr@gmail.com
+Sender phone: 361-228-5821
+
+Final rules:
+- Output only the completed email.
+- Keep it plain text.
+- Keep the wording professional, neutral, and non-opinionated.
+- Preserve the section titles exactly as written above.

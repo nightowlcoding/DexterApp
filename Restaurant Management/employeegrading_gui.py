@@ -113,14 +113,14 @@ class EmployeeGradingGUI:
         tree_scroll.config(command=self.results_tree.yview)
         
         # Configure treeview columns
-        self.results_tree['columns'] = ('Employee', 'Sales/Hour', 'Turn Time', 'Void %', 'Void $',
-                        'Tips %', 'Hours', 'Score', 'Grade')
+        self.results_tree['columns'] = ('Employee', 'Sales $', 'Sales/Hour', 'Turn Time', 'Void %', 'Void $',
+                'Tips %', 'Hours', 'Score', 'Grade')
         self.results_tree.column('#0', width=0, stretch=tk.NO)
         
         # Define column widths and headings
-        column_widths = {'Employee': 140, 'Sales/Hour': 90, 'Turn Time': 80, 
-                'Void %': 70, 'Void $': 80, 'Tips %': 70, 'Hours': 70, 
-                'Score': 80, 'Grade': 60}
+        column_widths = {'Employee': 140, 'Sales $': 95, 'Sales/Hour': 90, 'Turn Time': 80,
+            'Void %': 70, 'Void $': 80, 'Tips %': 70, 'Hours': 70,
+            'Score': 80, 'Grade': 60}
         
         for col in self.results_tree['columns']:
             self.results_tree.column(col, width=column_widths.get(col, 100), anchor='center')
@@ -184,6 +184,11 @@ class EmployeeGradingGUI:
         
         # Get employee name for confirmation
         item = selected_items[0]
+        item_tags = self.results_tree.item(item, 'tags')
+        if 'summary' in item_tags:
+            messagebox.showinfo("Summary Row", "The TOTAL/AVG row cannot be deleted.")
+            return
+
         values = self.results_tree.item(item, 'values')
         employee_name = values[0] if values else "this employee"
         
@@ -274,6 +279,14 @@ class EmployeeGradingGUI:
     
     def _extract_and_grade(self, pdf_path):
         """Extract data from PDF and apply grading"""
+        def has_non_empty_cells(table):
+            """Return True when a table contains at least one non-empty cell."""
+            for row in table:
+                for cell in row:
+                    if str(cell or "").strip():
+                        return True
+            return False
+
         # Extract tables from PDF
         all_tables = []
         with pdfplumber.open(pdf_path) as pdf:
@@ -285,10 +298,18 @@ class EmployeeGradingGUI:
         
         if not all_tables:
             raise ValueError("No tables found in PDF")
+
+        # Some PDFs are scanned/image-only and produce empty table cells.
+        non_empty_tables = [table for table in all_tables if has_non_empty_cells(table)]
+        if not non_empty_tables:
+            raise ValueError(
+                "This PDF appears to be image-based and has no machine-readable text. "
+                "Please export a searchable PDF or CSV from the source system and try again."
+            )
         
         # Find the table with employee data
         df = None
-        for table in all_tables:
+        for table in non_empty_tables:
             if len(table) > 1:
                 headers = table[0]
                 if any('Employee' in str(cell) or 'Sales' in str(cell) for cell in headers if cell):
@@ -296,7 +317,7 @@ class EmployeeGradingGUI:
                     break
         
         if df is None:
-            df = pd.DataFrame(all_tables[0][1:], columns=all_tables[0][0])
+            df = pd.DataFrame(non_empty_tables[0][1:], columns=non_empty_tables[0][0])
         
         # Clean column names
         df.columns = df.columns.str.replace('\n', ' ').str.strip()
@@ -322,6 +343,22 @@ class EmployeeGradingGUI:
         hours_col = find_column(df, ['hours worked', 'hours', 'hrs'])
         turn_time_col = find_column(df, ['average turn time', 'turn time', 'avg turn'])
         tips_col = find_column(df, ['non-cash tips', 'tips %', 'non cash tips'])
+
+        # Fallback when header names are unclear but employee names are present in a text-heavy column.
+        if not employee_col:
+            best_col = None
+            best_score = 0
+            for col in df.columns:
+                series = df[col].dropna().astype(str).str.strip()
+                if series.empty:
+                    continue
+                alpha_ratio = series.str.contains(r'[A-Za-z]', regex=True).mean()
+                numeric_like_ratio = series.str.match(r'^\$?[\d,.:%\-\s]+$', na=False).mean()
+                score = alpha_ratio - numeric_like_ratio
+                if score > best_score and alpha_ratio >= 0.5:
+                    best_score = score
+                    best_col = col
+            employee_col = best_col
         
         # Find void total specifically (case-insensitive)
         for col in df.columns:
@@ -345,6 +382,12 @@ class EmployeeGradingGUI:
             column_mapping[tips_col] = 'Non-cash tips %'
         
         df = df.rename(columns=column_mapping)
+
+        if 'Employee' not in df.columns:
+            raise ValueError(
+                "Could not locate an Employee column in this PDF. "
+                "Try a different report export format (searchable PDF/CSV)."
+            )
         
         # Clean data
         df = df.dropna(how='all')
@@ -400,9 +443,9 @@ class EmployeeGradingGUI:
         
         # Weighted scoring
         weights = {
-            'Sales/Hour': 0.35,
+            'Sales/Hour': 0.40,
             'Turn Time (sec)': 0.05,
-            'Void %': 0.20,
+            'Void %': 0.15,
             'Hours worked': 0.20,
             'Tips %': 0.20
         }
@@ -444,69 +487,41 @@ class EmployeeGradingGUI:
             # N/A grade for employees who didn't work enough hours
             if hours < 12:
                 return 'N/A'
-            if score >= 0.90:
+
+            grade_rank = ['F', 'D', 'C', 'B', 'A']
+
+            def bump_up(grade):
+                return grade_rank[min(grade_rank.index(grade) + 1, len(grade_rank) - 1)]
+
+            def bump_down(grade):
+                return grade_rank[max(grade_rank.index(grade) - 1, 0)]
+
+            if score >= 0.80:
                 base_grade = 'A'
-            elif score >= 0.80:
-                base_grade = 'B'
             elif score >= 0.70:
-                base_grade = 'C'
+                base_grade = 'B'
             elif score >= 0.60:
+                base_grade = 'C'
+            elif score >= 0.50:
                 base_grade = 'D'
             else:
                 base_grade = 'F'
             # Tips adjustments
             if tips_pct >= 15:
-                if base_grade == 'B':
-                    base_grade = 'A'
-                elif base_grade == 'C':
-                    base_grade = 'B'
-                elif base_grade == 'D':
-                    base_grade = 'C'
-                elif base_grade == 'F':
-                    base_grade = 'D'
-            elif tips_pct < 6:
-                if base_grade == 'A':
-                    base_grade = 'B'
-                elif base_grade == 'B':
-                    base_grade = 'C'
-                elif base_grade == 'C':
-                    base_grade = 'D'
-                elif base_grade == 'D':
-                    base_grade = 'F'
+                base_grade = bump_up(base_grade)
+            elif tips_pct < 5:
+                base_grade = bump_down(base_grade)
             # Void adjustments
-            if void_pct == 0:
-                if base_grade == 'B':
-                    base_grade = 'A'
-                elif base_grade == 'C':
-                    base_grade = 'B'
-                elif base_grade == 'D':
-                    base_grade = 'C'
-                elif base_grade == 'F':
-                    base_grade = 'D'
-            elif void_pct >= 0.08:
-                if base_grade == 'A':
-                    base_grade = 'B'
-                elif base_grade == 'B':
-                    base_grade = 'C'
-                elif base_grade == 'C':
-                    base_grade = 'D'
-                elif base_grade == 'D':
-                    base_grade = 'F'
-            elif void_pct >= 0.06:
-                if base_grade == 'A':
-                    base_grade = 'B'
-                elif base_grade == 'B':
-                    base_grade = 'C'
-                elif base_grade == 'C':
-                    base_grade = 'D'
-            elif void_pct >= 0.04:
-                if base_grade == 'A':
-                    base_grade = 'B'
-                elif base_grade == 'B':
-                    base_grade = 'C'
-            elif void_pct >= 0.02:
-                if base_grade == 'A':
-                    base_grade = 'B'
+            if void_pct <= 0.005:
+                base_grade = bump_up(base_grade)
+            elif void_pct >= 0.10:
+                base_grade = bump_down(base_grade)
+            elif void_pct >= 0.08 and base_grade in ['A', 'B', 'C']:
+                base_grade = bump_down(base_grade)
+            elif void_pct >= 0.06 and base_grade in ['A', 'B']:
+                base_grade = bump_down(base_grade)
+            elif void_pct >= 0.04 and base_grade == 'A':
+                base_grade = bump_down(base_grade)
             return base_grade
         
         df['Grade'] = df.apply(assign_grade, axis=1)
@@ -514,7 +529,7 @@ class EmployeeGradingGUI:
         # Create results sorted by grade then score
         grade_order = {'A': 1, 'B': 2, 'C': 3, 'D': 4, 'F': 5, 'N/A': 6}
         df['Grade_Order'] = df['Grade'].map(grade_order)
-        grading_results = df[['Employee', 'Sales/Hour', 'Turn Time (sec)', 'Void %', 'Void total', 'Tips %', 
+        grading_results = df[['Employee', 'Sales', 'Sales/Hour', 'Turn Time (sec)', 'Void %', 'Void total', 'Tips %', 
                               'Hours worked', 'Weighted Score', 'Grade', 'Grade_Order']].sort_values(
                                   by=['Grade_Order', 'Weighted Score'], ascending=[True, False])
         grading_results = grading_results.drop('Grade_Order', axis=1)
@@ -537,15 +552,17 @@ class EmployeeGradingGUI:
         self.results_tree.tag_configure('D', background='#FFCCBC', foreground='black')
         self.results_tree.tag_configure('F', background='#FFCDD2', foreground='black')
         self.results_tree.tag_configure('N/A', background='#E0E0E0', foreground='black')
+        self.results_tree.tag_configure('summary', background='#DCE6F1', foreground='black')
         
         # Insert data
         for idx, row in self.df.iterrows():
             void_dollar = row.get('Void total', row.get('Void Total', 0.0))
             values = (
                 row['Employee'],
+                f"${row['Sales']:.2f}",
                 f"{row['Sales/Hour']:.2f}",
                 f"{row['Turn Time (sec)']:.0f}",
-                f"{row['Void %']:.3f}",
+                f"{row['Void %'] * 100:.2f}%",
                 f"${void_dollar:.2f}",
                 f"{row['Tips %']:.2f}",
                 f"{row['Hours worked']:.2f}",
@@ -553,6 +570,34 @@ class EmployeeGradingGUI:
                 row['Grade']
             )
             self.results_tree.insert('', 'end', values=values, tags=(row['Grade'],))
+
+        # Add summary rows at the bottom for quick rollup in the preview grid.
+        total_values = (
+            f"TOTAL ({len(self.df)} employees)",
+            f"${self.df['Sales'].sum():.2f}",
+            "",
+            "",
+            "",
+            f"${self.df['Void total'].sum():.2f}",
+            "",
+            f"{self.df['Hours worked'].sum():.2f}",
+            "",
+            ""
+        )
+        avg_values = (
+            "AVERAGE",
+            f"${self.df['Sales'].mean():.2f}",
+            f"{self.df['Sales/Hour'].mean():.2f}",
+            f"{self.df['Turn Time (sec)'].mean():.0f}",
+            f"{self.df['Void %'].mean() * 100:.2f}%",
+            "",
+            f"{self.df['Tips %'].mean():.2f}%",
+            "",
+            f"{self.df['Weighted Score'].mean():.3f}",
+            ""
+        )
+        self.results_tree.insert('', 'end', values=total_values, tags=('summary',))
+        self.results_tree.insert('', 'end', values=avg_values, tags=('summary',))
         
         # Update statistics
         self._update_statistics()
@@ -604,6 +649,11 @@ class EmployeeGradingGUI:
                 )
                 
                 # Write data to worksheet
+                sales_col_idx = list(self.df.columns).index('Sales') + 1
+                void_col_idx = list(self.df.columns).index('Void %') + 1
+                void_total_col_idx = list(self.df.columns).index('Void total') + 1
+                tips_col_idx = list(self.df.columns).index('Tips %') + 1
+                grade_col_idx = list(self.df.columns).index('Grade') + 1
                 for r_idx, row in enumerate(dataframe_to_rows(self.df, index=False, header=True), 1):
                     for c_idx, value in enumerate(row, 1):
                         cell = ws.cell(row=r_idx, column=c_idx, value=value)
@@ -612,14 +662,27 @@ class EmployeeGradingGUI:
                         
                         # Header row formatting
                         if r_idx == 1:
+                            if c_idx == sales_col_idx:
+                                cell.value = 'Sales $'
                             cell.font = Font(bold=True, size=11, color='FFFFFF')
                             cell.fill = PatternFill(start_color='1976D2', end_color='1976D2', fill_type='solid')
                         else:
                             # Data row formatting
                             cell.font = Font(size=10)
-                            
+
+                            # Render stored decimal ratio as percentage in Excel.
+                            if c_idx == void_col_idx:
+                                cell.number_format = '0.00%'
+
+                            if c_idx in [sales_col_idx, void_total_col_idx]:
+                                cell.number_format = '$#,##0.00'
+
+                            # Tips are stored as percent points (e.g., 12.5), convert for Excel percent style.
+                            if c_idx == tips_col_idx and isinstance(value, (int, float)):
+                                cell.value = value / 100
+                                cell.number_format = '0.00%'
+
                             # Get grade for this row
-                            grade_col_idx = list(self.df.columns).index('Grade') + 1
                             grade = ws.cell(row=r_idx, column=grade_col_idx).value
                             
                             # Apply grade color to entire row
@@ -635,9 +698,11 @@ class EmployeeGradingGUI:
                 # Adjust column widths
                 column_widths = {
                     'Employee': 20,
+                    'Sales': 13,
                     'Sales/Hour': 12,
                     'Turn Time (sec)': 15,
                     'Void %': 10,
+                    'Void total': 12,
                     'Tips %': 10,
                     'Hours worked': 13,
                     'Weighted Score': 15,
@@ -646,9 +711,45 @@ class EmployeeGradingGUI:
                 
                 for idx, col in enumerate(self.df.columns, 1):
                     ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = column_widths.get(col, 12)
+
+                # Add TOTAL and AVERAGE rows directly under data rows.
+                total_row = len(self.df) + 2
+                avg_row = len(self.df) + 3
+
+                ws.cell(row=total_row, column=1, value=f"TOTAL ({len(self.df)} employees)")
+                ws.cell(row=total_row, column=2, value=self.df['Sales'].sum())
+                ws.cell(row=total_row, column=6, value=self.df['Void total'].sum())
+                ws.cell(row=total_row, column=8, value=self.df['Hours worked'].sum())
+
+                ws.cell(row=avg_row, column=1, value="AVERAGE")
+                ws.cell(row=avg_row, column=2, value=self.df['Sales'].mean())
+                ws.cell(row=avg_row, column=3, value=self.df['Sales/Hour'].mean())
+                ws.cell(row=avg_row, column=4, value=self.df['Turn Time (sec)'].mean())
+                ws.cell(row=avg_row, column=5, value=self.df['Void %'].mean())
+                ws.cell(row=avg_row, column=7, value=self.df['Tips %'].mean() / 100)
+                ws.cell(row=avg_row, column=9, value=self.df['Weighted Score'].mean())
+
+                for row_idx in [total_row, avg_row]:
+                    for c_idx in range(1, len(self.df.columns) + 1):
+                        cell = ws.cell(row=row_idx, column=c_idx)
+                        cell.border = thin_border
+                        cell.font = Font(bold=True, size=10)
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                        cell.fill = PatternFill(start_color='DCE6F1', end_color='DCE6F1', fill_type='solid')
+
+                ws.cell(row=total_row, column=2).number_format = '$#,##0.00'
+                ws.cell(row=total_row, column=6).number_format = '$#,##0.00'
+                ws.cell(row=total_row, column=8).number_format = '0.00'
+
+                ws.cell(row=avg_row, column=2).number_format = '$#,##0.00'
+                ws.cell(row=avg_row, column=3).number_format = '0.00'
+                ws.cell(row=avg_row, column=4).number_format = '0'
+                ws.cell(row=avg_row, column=5).number_format = '0.00%'
+                ws.cell(row=avg_row, column=7).number_format = '0.00%'
+                ws.cell(row=avg_row, column=9).number_format = '0.000'
                 
                 # Add summary section
-                summary_start_row = len(self.df) + 3
+                summary_start_row = len(self.df) + 5
                 
                 # Summary title
                 summary_cell = ws.cell(row=summary_start_row, column=1, value="GRADING FORMULA SUMMARY")
@@ -661,38 +762,37 @@ class EmployeeGradingGUI:
                 summary_data = [
                     "",
                     "BASE WEIGHTED SCORE CALCULATION:",
-                    "• Sales per Hour: 35% weight (higher is better)",
-                    "• Void %: 20% weight (lower is better)",
+                    "• Sales per Hour: 40% weight (higher is better)",
+                    "• Void %: 15% weight (lower is better)",
                     "• Non-Cash Tips %: 20% weight (higher is better)",
                     "• Hours Worked: 20% weight (higher is better)",
                     "• Turn Time: 5% weight (lower is better)",
                     "",
                     "BASE GRADE THRESHOLDS (from weighted score):",
                     "• N/A: Less than 12 hours worked (insufficient hours for grading)",
-                    "• A: 0.90 and above",
-                    "• B: 0.80 to 0.89",
-                    "• C: 0.70 to 0.79",
-                    "• D: 0.60 to 0.69",
-                    "• F: Below 0.60",
+                    "• A: 0.80 and above",
+                    "• B: 0.70 to 0.799",
+                    "• C: 0.60 to 0.699",
+                    "• D: 0.50 to 0.599",
+                    "• F: Below 0.50",
                     "",
                     "GRADE ADJUSTMENTS:",
                     "",
                     "Non-Cash Tips % Adjustments:",
                     "• 15% or higher tips: Grade BOOSTED up one level (B→A, C→B, D→C, F→D)",
-                    "• Below 6% tips: Grade REDUCED down one level (A→B, B→C, C→D, D→F)",
+                    "• Below 5% tips: Grade REDUCED down one level (A→B, B→C, C→D, D→F)",
                     "",
                     "Void % Adjustments:",
-                    "• 0% voids: Grade BOOSTED up one level (perfect performance)",
-                    "• 0-2% voids: Minimal or no penalty (A range)",
-                    "• 2-4% voids: Slight penalty (A→B only)",
-                    "• 4-6% voids: Moderate penalty (A→B, B→C)",
-                    "• 6-8% voids: High penalty (A→B, B→C, C→D)",
-                    "• 8%+ voids: Maximum penalty - Grade REDUCED down one level",
+                    "• <=0.5% voids: Grade BOOSTED up one level",
+                    "• 4-6% voids: A may drop to B",
+                    "• 6-8% voids: A/B may drop one level",
+                    "• 8-10% voids: A/B/C may drop one level",
+                    "• 10%+ voids: Any grade may drop one level",
                     "",
                     "HOW TO IMPROVE YOUR GRADE:",
-                    "1. Increase sales per hour (35% weight - HIGHEST PRIORITY!)",
+                    "1. Increase sales per hour (40% weight - HIGHEST PRIORITY!)",
                     "2. Work more consistent hours (20% weight - commitment!)",
-                    "3. Minimize voids - aim for 0% (20% weight + grade boost)",
+                    "3. Minimize voids - aim for <=0.5% (15% weight + grade boost)",
                     "4. Keep tips above 15% (20% weight + grade boost)",
                     "5. Reduce turn time - serve guests faster (5% weight)"
                 ]

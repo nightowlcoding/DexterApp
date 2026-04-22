@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Manager App{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Page Header -->
+    <div class="page-header mb-4">
+        <div>
+            <h1><i class="bi bi-speedometer2 me-2" style="color:var(--brand-red);"></i>Dashboard</h1>
+            <p class="text-muted mb-0">{{ company.name if company else session.get('company_name') }}</p>
+        </div>
+        <a href="{{ url_for('operations.operations_daily_log') }}" class="btn btn-primary">
+            <i class="bi bi-calendar-check me-1"></i> Open Daily Log
+        </a>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="stat-card accent-red">
+                <div class="stat-card-body">
+                    <div class="stat-card-label">Today's Sales</div>
+                    <div class="stat-card-value">${{ '%.2f'|format(today_sales) }}</div>
+                </div>
+                <i class="bi bi-currency-dollar stat-card-icon"></i>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card accent-green">
+                <div class="stat-card-body">
+                    <div class="stat-card-label">Active Users</div>
+                    <div class="stat-card-value">{{ user_count }}</div>
+                </div>
+                <i class="bi bi-people stat-card-icon"></i>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card accent-blue">
+                <div class="stat-card-body">
+                    <div class="stat-card-label">Cash On Hand</div>
+                    <div class="stat-card-value">${{ '%.2f'|format(cash_on_hand) }}</div>
+                </div>
+                <i class="bi bi-cash-stack stat-card-icon"></i>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card accent-gold">
+                <div class="stat-card-body">
+                    <div class="stat-card-label">Locations</div>
+                    <div class="stat-card-value">{{ location_count }}</div>
+                </div>
+                <i class="bi bi-geo-alt stat-card-icon"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+            <i class="bi bi-lightning-charge" style="color:var(--brand-gold);"></i>
+            <h5 class="mb-0">Quick Actions</h5>
+        </div>
+        <div class="card-body py-3">
+            <div class="row g-2">
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="{{ url_for('operations.operations_daily_log') }}" class="quick-tile btn btn-outline-primary">
+                        <i class="bi bi-calendar-check"></i>Daily Log
+                    </a>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="{{ url_for('operations.operations_cash_manager') }}" class="quick-tile btn btn-outline-warning">
+                        <i class="bi bi-cash-stack"></i>Cash Manager
+                    </a>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="{{ url_for('operations.operations_employees') }}" class="quick-tile btn btn-outline-info">
+                        <i class="bi bi-people"></i>Employees
+                    </a>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="{{ url_for('operations.operations_reports') }}" class="quick-tile btn btn-outline-secondary">
+                        <i class="bi bi-graph-up"></i>Reports
+                    </a>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="/inventory/" class="quick-tile btn btn-outline-success">
+                        <i class="bi bi-box-seam"></i>Inventory
+                    </a>
+                </div>
+                <div class="col-6 col-sm-4 col-md-2">
+                    <a href="/admin/" class="quick-tile btn btn-outline-dark">
+                        <i class="bi bi-shield-lock"></i>Admin
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activity + Sidebar -->
+    <div class="row g-4">
+        <div class="col-lg-8 order-2 order-lg-1">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-activity" style="color:var(--brand-red);"></i>
+                    <h5 class="mb-0">Recent Activity</h5>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr><th>Time</th><th>User</th><th>Action</th><th class="d-none d-sm-table-cell">Details</th></tr>
+                            </thead>
+                            <tbody>
+                                {% if recent_logs %}
+                                    {% for log in recent_logs %}
+                                    <tr>
+                                        <td><small class="text-nowrap">{{ (log.timestamp or '')[:16] }}</small></td>
+                                        <td><small>{{ log.username or 'System' }}</small></td>
+                                        <td><span class="badge badge-red" style="font-size:0.7rem;">{{ log.action }}</span></td>
+                                        <td class="d-none d-sm-table-cell"><small class="text-muted">{{ (log.details or '-')[:60] }}</small></td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr><td colspan="4" class="text-center text-muted py-4">No recent activity</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4 order-1 order-lg-2">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-building" style="color:var(--brand-gold);"></i>
+                    <h5 class="mb-0">Company Info</h5>
+                </div>
+                <div class="card-body">
+                    <dl class="row mb-0 small">
+                        <dt class="col-4">Name</dt>
+                        <dd class="col-8">{{ company.name if company else session.get('company_name') }}</dd>
+                        <dt class="col-4">Address</dt>
+                        <dd class="col-8">{{ company.address if company and company.address else 'Not set' }}</dd>
+                        <dt class="col-4">Phone</dt>
+                        <dd class="col-8">{{ company.phone if company and company.phone else 'Not set' }}</dd>
+                        <dt class="col-4">Role</dt>
+                        <dd class="col-8"><span class="badge badge-red">{{ session.get('role') }}</span></dd>
+                    </dl>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-people" style="color:var(--brand-gold);"></i>
+                    <h5 class="mb-0">Company Users</h5>
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for user in users %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-2">
+                        <div>
+                            <div class="fw-semibold small">{{ user.username }}</div>
+                            <div class="text-muted" style="font-size:0.78rem;">{{ user.email }}</div>
+                        </div>
+                        <span class="badge badge-gold" style="font-size:0.7rem;">{{ user.role }}</span>
+                    </div>
+                    {% else %}
+                    <div class="list-group-item text-muted small py-3">No users found.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

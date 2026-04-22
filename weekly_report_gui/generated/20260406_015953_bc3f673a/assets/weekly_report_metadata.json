@@ -1,0 +1,71 @@
+{
+  "session_id": "20260406_015953_bc3f673a",
+  "subject": "Net Sales, Payroll, & US Foods Report for week ending 4-4-26 -- BHB Kingsville & Alice",
+  "email_body": "Net Sales\n\nBig House Burgers Kingsville\n- Kingsville net sales visuals were generated from the uploaded PDF.\n- AI sales key points are unavailable because no OPENAI_API_KEY is configured.\n- Review the screenshots below and add any manual notes before drafting the email.\n\nBig House Burgers Alice\n- Alice net sales visuals were generated from the uploaded PDF.\n- AI sales key points are unavailable because no OPENAI_API_KEY is configured.\n- Review the screenshots below and add any manual notes before drafting the email.\n\nPayroll\n\nBig House Burgers Kingsville\nKingsville payroll was not uploaded.\n\nBig House Burgers Alice\nAlice payroll was not uploaded.\n\nUS Food Order\nUS Foods note was not provided.\n\nClosing\n\nCombined Weekly Summary\n- Combined sales key points are unavailable without AI analysis.\n- Payroll summaries and screenshots are still ready for review.\n- The email draft will fall back to a structured template.\n\nThank you for your time\n",
+  "compose_url": "https://mail.google.com/mail/?view=cm&fs=1&tf=1&su=Net%20Sales%2C%20Payroll%2C%20%26%20US%20Foods%20Report%20for%20week%20ending%204-4-26%20--%20BHB%20Kingsville%20%26%20Alice&body=Net%20Sales%0A%0ABig%20House%20Burgers%20Kingsville%0A-%20Kingsville%20net%20sales%20visuals%20were%20generated%20from%20the%20uploaded%20PDF.%0A-%20AI%20sales%20key%20points%20are%20unavailable%20because%20no%20OPENAI_API_KEY%20is%20configured.%0A-%20Review%20the%20screenshots%20below%20and%20add%20any%20manual%20notes%20before%20drafting%20the%20email.%0A%0ABig%20House%20Burgers%20Alice%0A-%20Alice%20net%20sales%20visuals%20were%20generated%20from%20the%20uploaded%20PDF.%0A-%20AI%20sales%20key%20points%20are%20unavailable%20because%20no%20OPENAI_API_KEY%20is%20configured.%0A-%20Review%20the%20screenshots%20below%20and%20add%20any%20manual%20notes%20before%20drafting%20the%20email.%0A%0APayroll%0A%0ABig%20House%20Burgers%20Kingsville%0AKingsville%20payroll%20was%20not%20uploaded.%0A%0ABig%20House%20Burgers%20Alice%0AAlice%20payroll%20was%20not%20uploaded.%0A%0AUS%20Food%20Order%0AUS%20Foods%20note%20was%20not%20provided.%0A%0AClosing%0A%0ACombined%20Weekly%20Summary%0A-%20Combined%20sales%20key%20points%20are%20unavailable%20without%20AI%20analysis.%0A-%20Payroll%20summaries%20and%20screenshots%20are%20still%20ready%20for%20review.%0A-%20The%20email%20draft%20will%20fall%20back%20to%20a%20structured%20template.%0A%0AThank%20you%20for%20your%20time%0A",
+  "ai_status": "AI disabled: OPENAI_API_KEY not configured.",
+  "email_status": "Email draft generated from the structured template.",
+  "crop_info": {
+    "full_page": "net_sales_full.png",
+    "rows": {
+      "kingsville": "kingsville_row.png",
+      "alice": "alice_row.png"
+    },
+    "panels": {
+      "kingsville_overview": "kingsville_overview.png",
+      "kingsville_sales_by_shift": "kingsville_sales_by_shift.png",
+      "kingsville_guests_by_shift": "kingsville_guests_by_shift.png",
+      "kingsville_categories": "kingsville_categories.png",
+      "alice_overview": "alice_overview.png",
+      "alice_sales_by_shift": "alice_sales_by_shift.png",
+      "alice_guests_by_shift": "alice_guests_by_shift.png",
+      "alice_categories": "alice_categories.png"
+    }
+  },
+  "keypoints": {
+    "kingsville": [
+      "Kingsville net sales visuals were generated from the uploaded PDF.",
+      "AI sales key points are unavailable because no OPENAI_API_KEY is configured.",
+      "Review the screenshots below and add any manual notes before drafting the email."
+    ],
+    "alice": [
+      "Alice net sales visuals were generated from the uploaded PDF.",
+      "AI sales key points are unavailable because no OPENAI_API_KEY is configured.",
+      "Review the screenshots below and add any manual notes before drafting the email."
+    ],
+    "combined": [
+      "Combined sales key points are unavailable without AI analysis.",
+      "Payroll summaries and screenshots are still ready for review.",
+      "The email draft will fall back to a structured template."
+    ]
+  },
+  "form_values": {
+    "week_ending": "4-4-26",
+    "to_recipients": "",
+    "cc_recipients": "",
+    "kingsville_labor_link": "",
+    "alice_labor_link": "",
+    "us_food_note": "",
+    "special_pay_notes": "",
+    "manual_context": "",
+    "sender_name": "",
+    "sender_title": "",
+    "sender_email": "",
+    "sender_phone": ""
+  },
+  "payroll_summaries": {},
+  "payroll_previews": {},
+  "attachment_files": [
+    "net_sales_full.png",
+    "kingsville_overview.png",
+    "kingsville_sales_by_shift.png",
+    "kingsville_guests_by_shift.png",
+    "kingsville_categories.png",
+    "alice_overview.png",
+    "alice_sales_by_shift.png",
+    "alice_guests_by_shift.png",
+    "alice_categories.png"
+  ],
+  "draft_status": "",
+  "zip_name": "weekly_report_bundle.zip"
+}

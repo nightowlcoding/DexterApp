@@ -637,8 +637,27 @@ class ProductMixExtractor:
             return
         
         try:
-            # Read the Excel file
-            df = pd.read_excel(self.excel_file_path, sheet_name="Selected levels")
+            # Read the Excel file and use a compatible sheet name.
+            excel_file = pd.ExcelFile(self.excel_file_path)
+            available_sheets = excel_file.sheet_names
+            sheet_candidates = ["Selected levels", "All levels"]
+
+            selected_sheet = None
+            for sheet_name in sheet_candidates:
+                if sheet_name in available_sheets:
+                    selected_sheet = sheet_name
+                    break
+
+            if selected_sheet is None:
+                messagebox.showerror(
+                    "Error",
+                    "Could not find a supported worksheet.\n\n"
+                    "Expected one of: Selected levels, All levels\n"
+                    f"Available sheets: {', '.join(available_sheets)}"
+                )
+                return
+
+            df = pd.read_excel(self.excel_file_path, sheet_name=selected_sheet)
             
             # Check if required columns exist
             if df.shape[1] < 14:  # Need at least 14 columns (N is the 14th)
@@ -654,7 +673,11 @@ class ProductMixExtractor:
             if total_found == 0:
                 messagebox.showinfo("Info", "No matching items found in the Excel file.")
             else:
-                messagebox.showinfo("Success", f"Found {total_found} item(s) across all categories!")
+                messagebox.showinfo(
+                    "Success",
+                    f"Found {total_found} item(s) across all categories!\n"
+                    f"Sheet used: {selected_sheet}"
+                )
         
         except Exception as e:
             messagebox.showerror("Error", f"An error occurred:\n{str(e)}")

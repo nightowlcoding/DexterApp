@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}Employees - Manager App{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="page-header mb-4">
+        <h1><i class="bi bi-people me-2" style="color:var(--brand-gold);"></i>Employee Management</h1>
+        <div class="d-flex gap-2 align-items-center">
+            {% if locations %}
+            <select class="form-select" id="locationSelector" style="min-width:180px;" onchange="changeLocation()">
+                {% for location in locations %}
+                <option value="{{ location.id }}" {% if location.id == selected_location_id %}selected{% endif %}>{{ location.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#importPanel">
+                <i class="bi bi-upload"></i> Import
+            </button>
+        </div>
+    </div>
+
+    {% if not locations %}
+    <div class="alert alert-info">No locations were found for this company.</div>
+    {% else %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3"><h5 class="mb-0">Quick Add Employee</h5></div>
+        <div class="card-body">
+            <form id="addEmployeeForm" class="row g-3">
+                <div class="col-md-4"><input id="firstName" class="form-control" placeholder="First Name" required></div>
+                <div class="col-md-4"><input id="lastName" class="form-control" placeholder="Last Name" required></div>
+                <div class="col-md-3"><input id="dateOfHire" class="form-control" type="date"></div>
+                <div class="col-12 col-md-1 d-grid"><button class="btn btn-primary" type="submit">Add</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="collapse mb-4" id="importPanel">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3"><h5 class="mb-0">Import Employees (CSV/Excel)</h5></div>
+            <div class="card-body">
+                <form id="importForm" class="row g-2 align-items-start">
+                    <div class="col-12 col-md"><input type="file" id="employeeFile" class="form-control" accept=".csv,.xlsx,.xls" required></div>
+                    <div class="col-12 col-md-auto"><button class="btn btn-primary w-100" type="submit">Import</button></div>
+                </form>
+                <div class="small text-muted mt-2">Columns should include First Name and Last Name. Hire date column is optional.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Active Employees</h5>
+                    <span class="badge text-bg-primary" id="activeCount">0</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light"><tr><th>Name</th><th>Hire Date</th><th>Position</th><th></th></tr></thead>
+                            <tbody id="activeEmployees"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Removed Employees</h5>
+                    <span class="badge text-bg-secondary" id="removedCount">0</span>
+                </div>
+                <div class="card-body" id="removedEmployees"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="employeeStatus" class="small text-muted mt-3"></div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function selectedLocationId() {
+    return document.getElementById('locationSelector')?.value || '{{ selected_location_id }}';
+}
+
+function changeLocation() {
+    const locationId = selectedLocationId();
+    window.location.href = `{{ url_for('operations.operations_employees') }}?location_id=${locationId}`;
+}
+
+function setEmployeeStatus(message) {
+    document.getElementById('employeeStatus').textContent = message;
+}
+
+function renderRoster(data) {
+    const active = data.employees || [];
+    const removed = data.removed_employees || [];
+    document.getElementById('activeCount').textContent = active.length;
+    document.getElementById('removedCount').textContent = removed.length;
+
+    const activeBody = document.getElementById('activeEmployees');
+    activeBody.innerHTML = active.map((employee) => `
+        <tr>
+            <td>${employee.first_name} ${employee.last_name}</td>
+            <td>${employee.hire_date || '-'}</td>
+            <td>${employee.position || '-'}</td>
+            <td class="text-end">
+                <button class="btn btn-sm btn-outline-danger" onclick="removeEmployee('${employee.id}')">Remove</button>
+            </td>
+        </tr>
+    `).join('');
+    if (!active.length) {
+        activeBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">No active employees.</td></tr>';
+    }
+
+    const removedBody = document.getElementById('removedEmployees');
+    removedBody.innerHTML = removed.map((employee) => `
+        <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+            <div>
+                <div class="fw-semibold">${employee.first_name} ${employee.last_name}</div>
+                <div class="small text-muted">${employee.hire_date || '-'}</div>
+            </div>
+            <button class="btn btn-sm btn-outline-success" onclick="restoreEmployee('${employee.id}')">Restore</button>
+        </div>
+    `).join('');
+    if (!removed.length) {
+        removedBody.innerHTML = '<div class="text-muted">No removed employees.</div>';
+    }
+}
+
+async function loadRoster() {
+    const locationId = selectedLocationId();
+    const res = await fetch(`/operations/api/employees/roster?location_id=${locationId}&include_inactive=1`);
+    const data = await res.json();
+    renderRoster(data);
+}
+
+async function removeEmployee(employeeId) {
+    const res = await fetch(`/operations/api/employees/${employeeId}/remove`, { method: 'POST' });
+    if (res.ok) {
+        setEmployeeStatus('Employee removed.');
+        await loadRoster();
+    }
+}
+
+async function restoreEmployee(employeeId) {
+    const res = await fetch(`/operations/api/employees/${employeeId}/restore`, { method: 'POST' });
+    if (res.ok) {
+        setEmployeeStatus('Employee restored.');
+        await loadRoster();
+    }
+}
+
+document.getElementById('addEmployeeForm')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const payload = {
+        first_name: document.getElementById('firstName').value,
+        last_name: document.getElementById('lastName').value,
+        hire_date: document.getElementById('dateOfHire').value,
+        location_id: selectedLocationId(),
+    };
+    const res = await fetch('/operations/api/employees/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+        event.target.reset();
+        setEmployeeStatus('Employee added.');
+        await loadRoster();
+    } else {
+        setEmployeeStatus(data.error || 'Could not add employee.');
+    }
+});
+
+document.getElementById('importForm')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const file = document.getElementById('employeeFile').files[0];
+    if (!file) {
+        return;
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('location_id', selectedLocationId());
+    const res = await fetch('/operations/api/employees/import', {
+        method: 'POST',
+        body: formData,
+    });
+    const data = await res.json();
+    if (res.ok) {
+        setEmployeeStatus(`Imported ${data.added} employees, skipped ${data.skipped}.`);
+        await loadRoster();
+    } else {
+        setEmployeeStatus(data.error || 'Import failed.');
+    }
+});
+
+loadRoster();
+</script>
+{% endblock %}

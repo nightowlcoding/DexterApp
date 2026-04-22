@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Admin - RestaurantStack{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="page-header mb-4">
+        <h1><i class="bi bi-shield-lock me-2" style="color:var(--brand-gold);"></i>Admin</h1>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3"><h5 class="mb-0"><i class="bi bi-building me-1" style="color:var(--brand-red);"></i>Companies</h5></div>
+                <div class="card-body">
+                    <ul id="companyList" class="list-group list-group-flush mb-0"></ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3"><h5 class="mb-0"><i class="bi bi-people me-1" style="color:var(--brand-red);"></i>Users</h5></div>
+                <div class="card-body">
+                    <ul id="userList" class="list-group list-group-flush mb-0"></ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3"><h5 class="mb-0"><i class="bi bi-geo-alt me-1" style="color:var(--brand-gold);"></i>Add Location</h5></div>
+                <div class="card-body">
+                    <form id="locationForm" class="row g-3">
+                        <div class="col-12"><input class="form-control" name="name" placeholder="Location Name" required></div>
+                        <div class="col-12"><input class="form-control" name="address" placeholder="Address"></div>
+                        <div class="col-12"><input class="form-control" name="phone" placeholder="Phone"></div>
+                        <div class="col-12"><button class="btn btn-primary" type="submit">Save Location</button></div>
+                    </form>
+                    <div id="adminStatus" class="small text-muted mt-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3"><h5 class="mb-0"><i class="bi bi-list-ul me-1" style="color:var(--brand-gold);"></i>Locations</h5></div>
+                <div class="card-body">
+                    <ul id="locationList" class="list-group list-group-flush mb-0"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function setAdminStatus(msg) {
+    document.getElementById('adminStatus').textContent = msg;
+}
+
+async function loadCompanies() {
+    const res = await fetch('/admin/api/companies');
+    const data = await res.json();
+    const ul = document.getElementById('companyList');
+    ul.innerHTML = (data.companies || []).map(c =>
+        `<li class="list-group-item px-0">${c.name} <span class="badge badge-red">${c.role}</span></li>`
+    ).join('') || '<li class="list-group-item px-0 text-muted">No companies found.</li>';
+}
+
+async function loadUsers() {
+    const res = await fetch('/admin/api/users');
+    const data = await res.json();
+    const ul = document.getElementById('userList');
+    ul.innerHTML = (data.users || []).map(u =>
+        `<li class="list-group-item px-0">${u.username} <span class="badge badge-gold">${u.role}</span></li>`
+    ).join('') || '<li class="list-group-item px-0 text-muted">No users found.</li>';
+}
+
+async function loadLocations() {
+    const res = await fetch('/admin/api/locations');
+    const data = await res.json();
+    const ul = document.getElementById('locationList');
+    ul.innerHTML = (data.locations || []).map(l =>
+        `<li class="list-group-item px-0">${l.name}${l.address ? ' <span class="text-muted small">– ' + l.address + '</span>' : ''}</li>`
+    ).join('') || '<li class="list-group-item px-0 text-muted">No locations found.</li>';
+}
+
+document.getElementById('locationForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const payload = Object.fromEntries(new FormData(ev.target).entries());
+    const res = await fetch('/admin/api/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+        ev.target.reset();
+        await loadLocations();
+        setAdminStatus('Location saved.');
+    } else {
+        const err = await res.json();
+        setAdminStatus(err.error || 'Failed to save location.');
+    }
+});
+
+Promise.all([loadCompanies(), loadUsers(), loadLocations()]);
+</script>
+{% endblock %}

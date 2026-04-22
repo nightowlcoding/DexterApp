@@ -1,7 +1,53 @@
-import streamlit as st
 import pandas as pd
 from collections import defaultdict
 import io
+import os
+import sys
+import subprocess
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(CURRENT_DIR)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from billaverage_monthly_utils import build_bill_calendar, build_monthly_bill_schedule, build_monthly_totals
+
+
+def ensure_streamlit_available():
+    try:
+        import streamlit as st_module
+        return st_module
+    except ModuleNotFoundError:
+        repo_python = os.path.join(REPO_ROOT, 'venv', 'Scripts', 'python.exe')
+        if os.path.exists(repo_python) and os.path.abspath(sys.executable).lower() != os.path.abspath(repo_python).lower():
+            command = [repo_python, '-m', 'streamlit', 'run', os.path.abspath(__file__)]
+            command.extend(sys.argv[1:])
+            print('Streamlit not found in the current interpreter. Relaunching with the project venv...')
+            result = subprocess.run(command)
+            raise SystemExit(result.returncode)
+        raise
+
+
+def ensure_streamlit_run_context():
+    """Auto-relaunch with Streamlit if started via plain Python."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+    except Exception:
+        return
+
+    if get_script_run_ctx() is None:
+        script_path = os.path.abspath(__file__)
+        rel_path = os.path.relpath(script_path, os.getcwd())
+        command = [sys.executable, "-m", "streamlit", "run", rel_path]
+        command.extend(sys.argv[1:])
+        print("Launching Streamlit app...")
+        print(" ".join(command))
+        result = subprocess.run(command)
+        raise SystemExit(result.returncode)
+
+
+st = ensure_streamlit_available()
+ensure_streamlit_run_context()
 
 # Category mapping
 CATEGORY_MAP = {
@@ -76,8 +122,32 @@ def get_payroll_category(payroll_type):
                 return category
     return "Other Payroll"
 
+def get_primary_frame(df_or_sheets):
+    if isinstance(df_or_sheets, dict):
+        if 'Master' in df_or_sheets:
+            return df_or_sheets['Master'].copy()
+        if 'Sheet1' in df_or_sheets:
+            return df_or_sheets['Sheet1'].copy()
+        for sheet_df in df_or_sheets.values():
+            if isinstance(sheet_df, pd.DataFrame) and not sheet_df.empty:
+                return sheet_df.copy()
+        return pd.DataFrame()
+    return df_or_sheets.copy()
+
+
 def process_excel_file(df):
     """Process the uploaded Excel file and generate all data"""
+    monthly_schedule_df = build_monthly_bill_schedule(df)
+    monthly_totals_df = build_monthly_totals(df)
+    df = get_primary_frame(df)
+
+    if df.empty:
+        empty_summary = pd.DataFrame(columns=['Name', 'Amount'])
+        empty_payroll = pd.DataFrame(columns=['Payroll Type', 'Amount'])
+        empty_sorted = pd.DataFrame(columns=['Category', 'Name', 'Amount'])
+        empty_budget = pd.DataFrame(columns=['Name', 'Category', 'Annual Expense', 'Monthly Budget', 'Weekly Budget'])
+        return empty_summary, empty_payroll, empty_sorted, empty_budget, monthly_schedule_df, monthly_totals_df
+
     # Find header row
     header_row_idx = None
     for i, row in df.iterrows():
@@ -86,7 +156,11 @@ def process_excel_file(df):
             break
     
     if header_row_idx is None:
-        return None, None, None, None
+        empty_summary = pd.DataFrame(columns=['Name', 'Amount'])
+        empty_payroll = pd.DataFrame(columns=['Payroll Type', 'Amount'])
+        empty_sorted = pd.DataFrame(columns=['Category', 'Name', 'Amount'])
+        empty_budget = pd.DataFrame(columns=['Name', 'Category', 'Annual Expense', 'Monthly Budget', 'Weekly Budget'])
+        return empty_summary, empty_payroll, empty_sorted, empty_budget, monthly_schedule_df, monthly_totals_df
     
     # Set header
     df.columns = df.iloc[header_row_idx]
@@ -99,7 +173,8 @@ def process_excel_file(df):
     # Find amount column
     amount_col = None
     for col in df.columns:
-        if 'amount' in str(col).lower() or 'debit' in str(col).lower():
+        col_lower = str(col).lower()
+        if 'amount' in col_lower or 'debit' in col_lower or 'total paid' in col_lower:
             amount_col = col
             break
     if not amount_col:
@@ -188,7 +263,7 @@ def process_excel_file(df):
     else:
         budget_df = pd.DataFrame(columns=['Name', 'Category', 'Annual Expense', 'Monthly Budget', 'Weekly Budget'])
     
-    return summary_df, payroll_df, sorted_df, budget_df
+    return summary_df, payroll_df, sorted_df, budget_df, monthly_schedule_df, monthly_totals_df
 
 def compare_budget(budget_csv_df, budget_tab_df):
     """Compare budget CSV with actual budget tab data"""
@@ -330,47 +405,63 @@ if 'budget_csv_df' not in st.session_state:
     st.session_state.budget_csv_df = None
 if 'comparison_df' not in st.session_state:
     st.session_state.comparison_df = None
+if 'monthly_schedule_df' not in st.session_state:
+    st.session_state.monthly_schedule_df = None
+if 'monthly_totals_df' not in st.session_state:
+    st.session_state.monthly_totals_df = None
 
 # Sidebar for file uploads
 with st.sidebar:
 
     st.header("📂 Upload Files")
-    st.subheader("Step 1: Upload Weekly P&L")
-    pl_file = st.file_uploader("Upload P&L Excel File", type=['xlsx', 'xlsm', 'xls'], key='pl_upload')
+    st.subheader("Step 1: Upload QuickBooks Report")
+    pl_file = st.file_uploader("Upload P&L, Detail, or Yearly Summary Excel File", type=['xlsx', 'xlsm', 'xls'], key='pl_upload')
     pl_path = st.text_input("Or enter Excel file path", value="", key="pl_path")
-    process_pl = st.button("Process P&L", type="primary")
+    clean_pl_path = pl_path.strip().strip('"').strip("'")
+    process_pl = st.button("Process Report", type="primary")
 
     if process_pl:
         df = None
         if pl_file is not None:
             with st.spinner("Processing uploaded P&L file..."):
                 try:
-                    df = pd.read_excel(pl_file, sheet_name="Sheet1", header=None, engine="openpyxl")
-                except Exception as e:
-                    st.error(f"❌ Error reading uploaded file: {e}")
-        elif pl_path:
-            with st.spinner(f"Processing file from path: {pl_path}"):
-                import os
-                if os.path.exists(pl_path):
+                    df = pd.read_excel(pl_file, sheet_name=None, header=None, engine="openpyxl")
+                    if isinstance(df, dict) and len(df) == 1:
+                        df = next(iter(df.values()))
+                except Exception:
                     try:
-                        df = pd.read_excel(pl_path, sheet_name="Sheet1", header=None, engine="openpyxl")
+                        df = pd.read_excel(pl_file, header=None, engine="openpyxl")
                     except Exception as e:
-                        st.error(f"❌ Error reading file from path: {e}")
+                        st.error(f"❌ Error reading uploaded file: {e}")
+        elif pl_path:
+            with st.spinner(f"Processing file from path: {clean_pl_path}"):
+                import os
+                if os.path.exists(clean_pl_path):
+                    try:
+                        df = pd.read_excel(clean_pl_path, sheet_name=None, header=None, engine="openpyxl")
+                        if isinstance(df, dict) and len(df) == 1:
+                            df = next(iter(df.values()))
+                    except Exception:
+                        try:
+                            df = pd.read_excel(clean_pl_path, header=None, engine="openpyxl")
+                        except Exception as e:
+                            st.error(f"❌ Error reading file from path: {e}")
                 else:
                     st.error("❌ File path does not exist.")
         else:
             st.warning("Please upload a file or enter a valid path.")
 
         if df is not None:
-            summary, payroll, sorted_data, budget = process_excel_file(df)
-            if summary is not None:
-                st.session_state.summary_df = summary
-                st.session_state.payroll_df = payroll
-                st.session_state.sorted_df = sorted_data
-                st.session_state.budget_df = budget
-                st.success("✅ P&L processed successfully!")
-            else:
-                st.error("❌ Could not process P&L file")
+            summary, payroll, sorted_data, budget, monthly_schedule, monthly_totals = process_excel_file(df)
+            st.session_state.summary_df = summary
+            st.session_state.payroll_df = payroll
+            st.session_state.sorted_df = sorted_data
+            st.session_state.budget_df = budget
+            st.session_state.monthly_schedule_df = monthly_schedule
+            st.session_state.monthly_totals_df = monthly_totals
+            st.success("✅ Report processed successfully, including monthly bill dates!")
+            if monthly_schedule is None or monthly_schedule.empty:
+                st.warning("⚠️ No bill-date history was detected in this file. Try a QuickBooks Detail report or the yearly summary workbook with Start Date and End Date columns.")
 
     st.markdown("---")
     
@@ -396,12 +487,12 @@ with st.sidebar:
                 st.warning("⚠️ No matching expenses found")
 
 # Main content area with tabs
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["📊 Summary", "👥 Payroll", "📑 Sorted by Category", "💼 Budget", "📈 Budget vs Actual"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📊 Summary", "👥 Payroll", "📑 Sorted by Category", "💼 Budget", "🗓️ Monthly Bill Dates", "📈 Budget vs Actual"])
 
 with tab1:
     st.header("Summary")
     if st.session_state.summary_df is not None:
-        st.dataframe(st.session_state.summary_df, use_container_width=True, hide_index=True, height=600)
+        st.dataframe(st.session_state.summary_df, width='stretch', hide_index=True, height=600)
         
         # Export button
         csv = st.session_state.summary_df.to_csv(index=False).encode('utf-8')
@@ -412,7 +503,7 @@ with tab1:
 with tab2:
     st.header("Payroll")
     if st.session_state.payroll_df is not None:
-        st.dataframe(st.session_state.payroll_df, use_container_width=True, hide_index=True, height=600)
+        st.dataframe(st.session_state.payroll_df, width='stretch', hide_index=True, height=600)
         
         csv = st.session_state.payroll_df.to_csv(index=False).encode('utf-8')
         st.download_button("📥 Export to CSV", csv, "payroll.csv", "text/csv")
@@ -422,7 +513,7 @@ with tab2:
 with tab3:
     st.header("Sorted by Category")
     if st.session_state.sorted_df is not None:
-        st.dataframe(st.session_state.sorted_df, use_container_width=True, hide_index=True, height=600)
+        st.dataframe(st.session_state.sorted_df, width='stretch', hide_index=True, height=600)
         
         csv = st.session_state.sorted_df.to_csv(index=False).encode('utf-8')
         st.download_button("📥 Export to CSV", csv, "sorted_by_category.csv", "text/csv")
@@ -432,7 +523,7 @@ with tab3:
 with tab4:
     st.header("Budget")
     if st.session_state.budget_df is not None:
-        st.dataframe(st.session_state.budget_df, use_container_width=True, hide_index=True, height=600)
+        st.dataframe(st.session_state.budget_df, width='stretch', hide_index=True, height=600)
         
         csv = st.session_state.budget_df.to_csv(index=False).encode('utf-8')
         st.download_button("📥 Export to CSV", csv, "budget.csv", "text/csv")
@@ -440,6 +531,34 @@ with tab4:
         st.info("👆 Upload and process a P&L file to see budget data")
 
 with tab5:
+    st.header("Monthly Bill Dates")
+    if st.session_state.monthly_schedule_df is not None and not st.session_state.monthly_schedule_df.empty:
+        st.caption("Built from your QuickBooks date history to estimate the usual bill day and next expected bill date.")
+
+        schedule_view = st.session_state.monthly_schedule_df.copy()
+        schedule_view['Estimated Next Bill Date'] = pd.to_datetime(schedule_view['Estimated Next Bill Date'], errors='coerce')
+        month_options = sorted(schedule_view['Estimated Next Bill Date'].dropna().dt.to_period('M').astype(str).unique().tolist())
+
+        if month_options:
+            selected_month = st.selectbox("Calendar month", month_options, key='calendar_month_view')
+            selected_period = pd.Period(selected_month, freq='M')
+            calendar_df = build_bill_calendar(st.session_state.monthly_schedule_df, selected_period.year, selected_period.month)
+            st.subheader(f"Calendar View — {selected_period.strftime('%B %Y')}")
+            st.table(calendar_df)
+
+        st.subheader("Detailed Bill Schedule")
+        st.dataframe(st.session_state.monthly_schedule_df, width='stretch', hide_index=True, height=500)
+
+        if st.session_state.monthly_totals_df is not None and not st.session_state.monthly_totals_df.empty:
+            st.subheader("Monthly Totals")
+            st.bar_chart(st.session_state.monthly_totals_df.set_index('Month'))
+
+        csv = st.session_state.monthly_schedule_df.to_csv(index=False).encode('utf-8')
+        st.download_button("📥 Export Monthly Bill Dates", csv, "monthly_bill_dates.csv", "text/csv")
+    else:
+        st.info("👆 Process your 2025 QuickBooks report to see recurring monthly bill dates")
+
+with tab6:
     st.header("Budget vs Actual Comparison")
     if st.session_state.comparison_df is not None and not st.session_state.comparison_df.empty:
         # Style the dataframe with better contrast
@@ -452,7 +571,7 @@ with tab5:
                 return ['background-color: #228be6; color: white; font-weight: bold'] * len(row)
         
         styled_df = st.session_state.comparison_df.style.apply(highlight_status, axis=1)
-        st.dataframe(styled_df, use_container_width=True, hide_index=True, height=600)
+        st.dataframe(styled_df, width='stretch', hide_index=True, height=600)
         
         # Summary metrics
         col1, col2, col3 = st.columns(3)

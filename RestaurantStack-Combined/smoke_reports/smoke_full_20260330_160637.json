@@ -1,0 +1,249 @@
+{
+  "generated_at": "2026-03-30T16:06:39",
+  "total": 40,
+  "passed": 40,
+  "failed": 0,
+  "ok": true,
+  "results": [
+    {
+      "ok": true,
+      "label": "POST /auth/register",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "POST /auth/login",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "POST /auth/select-company",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /health",
+      "status": 200,
+      "body": "{\"status\": \"healthy\"}"
+    },
+    {
+      "ok": true,
+      "label": "GET /auth/health",
+      "status": 200,
+      "body": "{\"status\": \"ok\"}"
+    },
+    {
+      "ok": true,
+      "label": "GET / (index)",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/dashboard (redirects to home)",
+      "status": 302,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/daily-log",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/cash-manager",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/employees",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/reports",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/employee-names",
+      "status": 200,
+      "body": "{\"employee_names\": []}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/employees",
+      "status": 200,
+      "body": "{\"employees\": []}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/employees/roster",
+      "status": 200,
+      "body": "{\"employees\": [], \"removed_employees\": [], \"success\": true}"
+    },
+    {
+      "ok": true,
+      "label": "POST /operations/api/employees/add",
+      "status": 201,
+      "body": "{\"employee_id\": \"a0b4f0dc-71cf-481b-86d2-3471e42fb1d9\", \"ok\": true, \"reactivated\": false}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/reports/daily-summary",
+      "status": 200,
+      "body": "{\"data\": [], \"success\": true}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/reports/employee-performance",
+      "status": 200,
+      "body": "{\"data\": [], \"success\": true}"
+    },
+    {
+      "ok": true,
+      "label": "GET /operations/api/reports/cash-deductions",
+      "status": 200,
+      "body": "{\"daily\": [], \"success\": true, \"total_deductions\": 0}"
+    },
+    {
+      "ok": true,
+      "label": "POST /operations/api/daily-logs",
+      "status": 201,
+      "body": "{\"daily_log_id\": \"f6b90526-b8ee-41d8-a86d-5bb8aaaceccb\", \"ok\": true}"
+    },
+    {
+      "ok": true,
+      "label": "POST /operations/api/cash-entries",
+      "status": 201,
+      "body": "{\"cash_entry_id\": \"63944402-e33f-4a9b-8c3c-d5cd6d53a484\", \"ok\": true}"
+    },
+    {
+      "ok": true,
+      "label": "POST /admin/api/locations (for inv tests)",
+      "status": 201,
+      "body": "{\"location_id\": \"05382448-4d85-4bd6-8699-bf2a22fae53c\", \"ok\": true}"
+    },
+    {
+      "ok": true,
+      "label": "GET /inventory/",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /inventory/api/products",
+      "status": 200,
+      "body": "{\"products\": []}"
+    },
+    {
+      "ok": true,
+      "label": "POST /inventory/api/products",
+      "status": 201,
+      "body": "{\"ok\": true, \"product_id\": \"4e691670-c05c-4ecf-90b1-4232746fc35e\"}"
+    },
+    {
+      "ok": true,
+      "label": "GET /inventory/api/orders",
+      "status": 200,
+      "body": "{\"orders\": []}"
+    },
+    {
+      "ok": true,
+      "label": "GET /inventory/api/inventory/list",
+      "status": 200,
+      "body": "{\"items\": [], \"success\": true}"
+    },
+    {
+      "ok": true,
+      "label": "POST /inventory/api/inventory/save",
+      "status": 200,
+      "body": "{\"inserted\": 1, \"ok\": true}"
+    },
+    {
+      "ok": true,
+      "label": "GET /inventory/api/inventory/05382448-4d85-4bd6-8699-bf2a22fae53c/2026-03-30",
+      "status": 200,
+      "body": "{\"rows\": [{\"brand\": null, \"group_name\": null, \"name\": null, \"package_size\": null, \"product_number\": null, \"quantity\": 12"
+    },
+    {
+      "ok": true,
+      "label": "GET /admin/",
+      "status": 200,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET /admin/api/companies",
+      "status": 200,
+      "body": "{\"companies\": [{\"address\": \"\", \"id\": \"218e44e9-ee71-46f4-a182-afacb65077ee\", \"name\": \"SmokeTestCo\", \"role\": \"business_ad"
+    },
+    {
+      "ok": true,
+      "label": "GET /admin/api/users",
+      "status": 200,
+      "body": "{\"users\": [{\"email\": \"smoke@test.com\", \"id\": \"4c9e5149-655f-4d69-b18b-b639d42d0100\", \"role\": \"business_admin\", \"username"
+    },
+    {
+      "ok": true,
+      "label": "GET /admin/api/locations",
+      "status": 200,
+      "body": "{\"locations\": [{\"address\": \"1 Test St\", \"id\": \"05382448-4d85-4bd6-8699-bf2a22fae53c\", \"is_active\": 1, \"name\": \"Smoke Bar"
+    },
+    {
+      "ok": true,
+      "label": "POST /admin/api/locations",
+      "status": 201,
+      "body": "{\"location_id\": \"c45527cb-d2b5-4d40-951d-5ac3bba63243\", \"ok\": true}"
+    },
+    {
+      "ok": true,
+      "label": "GET 404 unknown route",
+      "status": 404,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "POST /inventory/api/products (missing name)",
+      "status": 400,
+      "body": "{\"error\": \"Product name is required\", \"ok\": false}"
+    },
+    {
+      "ok": true,
+      "label": "POST /admin/api/locations (missing name)",
+      "status": 400,
+      "body": "{\"error\": \"Location name is required\", \"ok\": false}"
+    },
+    {
+      "ok": true,
+      "label": "POST /inventory/api/inventory/delete (nonexistent date)",
+      "status": 404,
+      "body": "{\"error\": \"Snapshot not found\", \"ok\": false}"
+    },
+    {
+      "ok": true,
+      "label": "POST /auth/logout",
+      "status": 302,
+      "body": "{}"
+    },
+    {
+      "ok": true,
+      "label": "GET / after logout (should redirect)",
+      "status": 302,
+      "body": "{}"
+    }
+  ]
+}

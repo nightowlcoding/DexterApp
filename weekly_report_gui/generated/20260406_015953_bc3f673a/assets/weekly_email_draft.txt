@@ -1,0 +1,33 @@
+Subject: Net Sales, Payroll, & US Foods Report for week ending 4-4-26 -- BHB Kingsville & Alice
+
+Net Sales
+
+Big House Burgers Kingsville
+- Kingsville net sales visuals were generated from the uploaded PDF.
+- AI sales key points are unavailable because no OPENAI_API_KEY is configured.
+- Review the screenshots below and add any manual notes before drafting the email.
+
+Big House Burgers Alice
+- Alice net sales visuals were generated from the uploaded PDF.
+- AI sales key points are unavailable because no OPENAI_API_KEY is configured.
+- Review the screenshots below and add any manual notes before drafting the email.
+
+Payroll
+
+Big House Burgers Kingsville
+Kingsville payroll was not uploaded.
+
+Big House Burgers Alice
+Alice payroll was not uploaded.
+
+US Food Order
+US Foods note was not provided.
+
+Closing
+
+Combined Weekly Summary
+- Combined sales key points are unavailable without AI analysis.
+- Payroll summaries and screenshots are still ready for review.
+- The email draft will fall back to a structured template.
+
+Thank you for your time

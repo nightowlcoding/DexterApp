@@ -37,6 +37,14 @@ if not os.path.exists(pdf_path):
 
 print(f"Reading PDF: {pdf_path}")
 
+def has_non_empty_cells(table):
+    """Return True when a table contains at least one non-empty cell."""
+    for row in table:
+        for cell in row:
+            if str(cell or "").strip():
+                return True
+    return False
+
 # Extract tables from PDF
 all_tables = []
 with pdfplumber.open(pdf_path) as pdf:
@@ -52,9 +60,16 @@ with pdfplumber.open(pdf_path) as pdf:
 if not all_tables:
     raise ValueError("No tables found in PDF")
 
+non_empty_tables = [table for table in all_tables if has_non_empty_cells(table)]
+if not non_empty_tables:
+    raise ValueError(
+        "This PDF appears to be image-based and has no machine-readable text. "
+        "Please export a searchable PDF or CSV from the source system and try again."
+    )
+
 # Find the table with employee data (look for headers)
 df = None
-for table in all_tables:
+for table in non_empty_tables:
     if len(table) > 1:
         # Check if this looks like the employee productivity table
         headers = table[0]
@@ -65,7 +80,7 @@ for table in all_tables:
 
 if df is None:
     # If no clear headers found, use the first substantial table
-    df = pd.DataFrame(all_tables[0][1:], columns=all_tables[0][0])
+    df = pd.DataFrame(non_empty_tables[0][1:], columns=non_empty_tables[0][0])
 
 print(f"\nFound {len(df)} employees")
 print(f"Columns: {df.columns.tolist()}")
@@ -90,6 +105,21 @@ void_col = find_column(df, ['void total', 'void count'])
 hours_col = find_column(df, ['hours worked', 'hours', 'hrs'])
 turn_time_col = find_column(df, ['average turn time', 'turn time', 'avg turn'])
 tips_col = find_column(df, ['non-cash tips', 'tips %', 'non cash tips'])
+
+if not employee_col:
+    best_col = None
+    best_score = 0
+    for col in df.columns:
+        series = df[col].dropna().astype(str).str.strip()
+        if series.empty:
+            continue
+        alpha_ratio = series.str.contains(r'[A-Za-z]', regex=True).mean()
+        numeric_like_ratio = series.str.match(r'^\$?[\d,.:%\-\s]+$', na=False).mean()
+        score = alpha_ratio - numeric_like_ratio
+        if score > best_score and alpha_ratio >= 0.5:
+            best_score = score
+            best_col = col
+    employee_col = best_col
 
 # Find void total specifically (not void count)
 for col in df.columns:
@@ -121,6 +151,12 @@ if tips_col:
     column_mapping[tips_col] = 'Non-cash tips %'
 
 df = df.rename(columns=column_mapping)
+
+if 'Employee' not in df.columns:
+    raise ValueError(
+        "Could not locate an Employee column in this PDF. "
+        "Try a different report export format (searchable PDF/CSV)."
+    )
 
 # Remove any completely empty rows
 df = df.dropna(how='all')
@@ -189,9 +225,9 @@ df['Void %'] = (df['Void total'] / df['Sales']).replace([float('inf'), -float('i
 
 # 3. Normalization and Weighted Scoring
 weights = {
-    'Sales/Hour': 0.35,
+    'Sales/Hour': 0.40,
     'Turn Time (sec)': 0.05,
-    'Void %': 0.20,
+    'Void %': 0.15,
     'Hours worked': 0.20,
     'Tips %': 0.20
 }
@@ -234,15 +270,26 @@ def assign_grade(row):
     score = row['Weighted Score']
     tips_pct = row['Tips %']
     void_pct = row['Void %']
+    hours = row['Hours worked']
+    grade_rank = ['F', 'D', 'C', 'B', 'A']
+
+    def bump_up(grade):
+        return grade_rank[min(grade_rank.index(grade) + 1, len(grade_rank) - 1)]
+
+    def bump_down(grade):
+        return grade_rank[max(grade_rank.index(grade) - 1, 0)]
+
+    if hours < 12:
+        return 'N/A'
     
     # Determine base grade from weighted score
-    if score >= 0.90:
+    if score >= 0.80:
         base_grade = 'A'
-    elif score >= 0.80:
-        base_grade = 'B'
     elif score >= 0.70:
-        base_grade = 'C'
+        base_grade = 'B'
     elif score >= 0.60:
+        base_grade = 'C'
+    elif score >= 0.50:
         base_grade = 'D'
     else:
         base_grade = 'F'
@@ -250,66 +297,25 @@ def assign_grade(row):
     # Adjust grade based on tips percentage
     if tips_pct >= 15:
         # A+ boost - move up one grade
-        if base_grade == 'B':
-            base_grade = 'A'
-        elif base_grade == 'C':
-            base_grade = 'B'
-        elif base_grade == 'D':
-            base_grade = 'C'
-        elif base_grade == 'F':
-            base_grade = 'D'
-    elif tips_pct < 6:
+        base_grade = bump_up(base_grade)
+    elif tips_pct < 5:
         # F penalty - move down one grade
-        if base_grade == 'A':
-            base_grade = 'B'
-        elif base_grade == 'B':
-            base_grade = 'C'
-        elif base_grade == 'C':
-            base_grade = 'D'
-        elif base_grade == 'D':
-            base_grade = 'F'
+        base_grade = bump_down(base_grade)
     
     # Adjust grade based on void percentage
     # 0% voids = A (boost), Max voids = F (penalty)
     # Break down between min and max
-    if void_pct == 0:
-        # Perfect - boost up one grade
-        if base_grade == 'B':
-            base_grade = 'A'
-        elif base_grade == 'C':
-            base_grade = 'B'
-        elif base_grade == 'D':
-            base_grade = 'C'
-        elif base_grade == 'F':
-            base_grade = 'D'
-    elif void_pct >= 0.08:  # 8% or higher voids = F penalty
-        # Very high voids - move down one grade
-        if base_grade == 'A':
-            base_grade = 'B'
-        elif base_grade == 'B':
-            base_grade = 'C'
-        elif base_grade == 'C':
-            base_grade = 'D'
-        elif base_grade == 'D':
-            base_grade = 'F'
-    elif void_pct >= 0.06:  # 6-8% voids = D penalty
-        # High voids - slight penalty
-        if base_grade == 'A':
-            base_grade = 'B'
-        elif base_grade == 'B':
-            base_grade = 'C'
-        elif base_grade == 'C':
-            base_grade = 'D'
-    elif void_pct >= 0.04:  # 4-6% voids = C (neutral/slight penalty)
-        # Moderate voids - minor penalty
-        if base_grade == 'A':
-            base_grade = 'B'
-        elif base_grade == 'B':
-            base_grade = 'C'
-    elif void_pct >= 0.02:  # 2-4% voids = B (acceptable)
-        # Low voids - slight penalty only for A
-        if base_grade == 'A':
-            base_grade = 'B'
+    if void_pct <= 0.005:
+        # Near-zero voids get a boost.
+        base_grade = bump_up(base_grade)
+    elif void_pct >= 0.10:
+        base_grade = bump_down(base_grade)
+    elif void_pct >= 0.08 and base_grade in ['A', 'B', 'C']:
+        base_grade = bump_down(base_grade)
+    elif void_pct >= 0.06 and base_grade in ['A', 'B']:
+        base_grade = bump_down(base_grade)
+    elif void_pct >= 0.04 and base_grade == 'A':
+        base_grade = bump_down(base_grade)
     # else 0-2% voids = A range (minimal or no penalty)
     
     return base_grade
@@ -319,6 +325,10 @@ df['Grade'] = df.apply(assign_grade, axis=1)
 # Output the final table
 grading_results = df[['Employee', 'Sales/Hour', 'Turn Time (sec)', 'Void %', 'Tips %', 'Hours worked', 'Weighted Score', 'Grade']].sort_values(by='Weighted Score', ascending=False)
 
+# Keep grading math on decimal ratio but export/read as human percentage.
+grading_results_export = grading_results.copy()
+grading_results_export['Void %'] = (grading_results_export['Void %'] * 100).round(2)
+
 # Generate output filename with timestamp
 output_filename = f"employee_grades_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 output_path = os.path.expanduser(f"~/Documents/AIO Python/{output_filename}")
@@ -326,7 +336,7 @@ output_path = os.path.expanduser(f"~/Documents/AIO Python/{output_filename}")
 # Save to CSV with grading summary at the bottom
 with open(output_path, 'w', newline='') as f:
     # Write the main data
-    grading_results.to_csv(f, index=False)
+    grading_results_export.to_csv(f, index=False)
     
     # Add blank rows for separation
     f.write('\n\n')
@@ -336,44 +346,43 @@ with open(output_path, 'w', newline='') as f:
     f.write('======================\n\n')
     
     f.write('BASE WEIGHTED SCORE CALCULATION:\n')
-    f.write('- Sales per Hour: 35% weight (higher is better)\n')
-    f.write('- Void %: 20% weight (lower is better)\n')
+    f.write('- Sales per Hour: 40% weight (higher is better)\n')
+    f.write('- Void %: 15% weight (lower is better)\n')
     f.write('- Non-Cash Tips %: 20% weight (higher is better)\n')
     f.write('- Hours Worked: 20% weight (higher is better)\n')
     f.write('- Turn Time: 5% weight (lower is better)\n\n')
     
     f.write('BASE GRADE THRESHOLDS (from weighted score):\n')
-    f.write('- A: 0.90 and above\n')
-    f.write('- B: 0.80 to 0.89\n')
-    f.write('- C: 0.70 to 0.79\n')
-    f.write('- D: 0.60 to 0.69\n')
-    f.write('- F: Below 0.60\n\n')
+    f.write('- A: 0.80 and above\n')
+    f.write('- B: 0.70 to 0.799\n')
+    f.write('- C: 0.60 to 0.699\n')
+    f.write('- D: 0.50 to 0.599\n')
+    f.write('- F: Below 0.50\n\n')
     
     f.write('GRADE ADJUSTMENTS:\n\n')
     
     f.write('Non-Cash Tips % Adjustments:\n')
-    f.write('- 15% or higher tips: Grade BOOSTED up one level (B→A, C→B, D→C, F→D)\n')
-    f.write('- Below 6% tips: Grade REDUCED down one level (A→B, B→C, C→D, D→F)\n\n')
+    f.write('- 15% or higher tips: Grade BOOSTED up one level (B->A, C->B, D->C, F->D)\n')
+    f.write('- Below 5% tips: Grade REDUCED down one level (A->B, B->C, C->D, D->F)\n\n')
     
     f.write('Void % Adjustments:\n')
-    f.write('- 0% voids: Grade BOOSTED up one level (perfect performance)\n')
-    f.write('- 0-2% voids: Minimal or no penalty (A range)\n')
-    f.write('- 2-4% voids: Slight penalty (A→B only)\n')
-    f.write('- 4-6% voids: Moderate penalty (A→B, B→C)\n')
-    f.write('- 6-8% voids: High penalty (A→B, B→C, C→D)\n')
-    f.write('- 8%+ voids: Maximum penalty - Grade REDUCED down one level\n\n')
+    f.write('- <=0.5% voids: Grade BOOSTED up one level\n')
+    f.write('- 4-6% voids: A may drop to B\n')
+    f.write('- 6-8% voids: A/B may drop one level\n')
+    f.write('- 8-10% voids: A/B/C may drop one level\n')
+    f.write('- 10%+ voids: Any grade may drop one level\n\n')
     
     f.write('HOW TO IMPROVE YOUR GRADE:\n')
-    f.write('1. Increase sales per hour (35% weight - HIGHEST PRIORITY!)\n')
+    f.write('1. Increase sales per hour (40% weight - HIGHEST PRIORITY!)\n')
     f.write('2. Work more consistent hours (20% weight - commitment!)\n')
-    f.write('3. Minimize voids - aim for 0% (20% weight + grade boost)\n')
+    f.write('3. Minimize voids - aim for <=0.5% (15% weight + grade boost)\n')
     f.write('4. Keep tips above 15% (20% weight + grade boost)\n')
     f.write('5. Reduce turn time - serve guests faster (5% weight)\n')
 
 print(f"\n{'='*70}")
 print("EMPLOYEE GRADING RESULTS")
 print(f"{'='*70}")
-print(grading_results.to_string(index=False))
+print(grading_results_export.to_string(index=False))
 print(f"\n{'='*70}")
 print(f"Results saved to: {output_path}")
 print(f"{'='*70}")

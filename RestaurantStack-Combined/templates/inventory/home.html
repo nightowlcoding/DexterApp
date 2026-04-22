@@ -1,0 +1,827 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory Control{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ic3-wrapper {
+        font-size: 0.85em;
+    }
+    .ic3-category-table tbody td {
+        padding: 6px 8px;
+        border-bottom: 1px solid #e9ecef;
+        font-size: 0.85em;
+    }
+    .ic3-category-table tbody tr:hover { background: #f8f9fa; }
+    .ic3-qty-input {
+        width: 72px;
+        padding: 5px;
+        border: 2px solid #dee2e6;
+        border-radius: 5px;
+        text-align: center;
+        font-size: 0.9em;
+    }
+    .ic3-qty-input:focus { outline: none; border-color: #667eea; }
+    .ic3-edit-btn {
+        background: #17a2b8;
+        color: white;
+        border: none;
+        padding: 4px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.78em;
+    }
+    .ic3-edit-btn:hover { background: #138496; }
+    .ic3-product-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 16px;
+        background: white;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .ic3-product-table th {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 11px 10px;
+        text-align: left;
+        font-weight: 600;
+        font-size: 0.88em;
+    }
+    .ic3-product-table td { padding: 8px 10px; border-bottom: 1px solid #dee2e6; font-size: 0.88em; }
+    .ic3-product-table tr:hover { background: #f8f9fa; }
+    .ic3-form-group { margin-bottom: 18px; }
+    .ic3-form-group label { display: block; margin-bottom: 6px; font-weight: 600; color: #495057; }
+    .ic3-form-group input, .ic3-form-group select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 2px solid #dee2e6;
+        border-radius: 8px;
+        font-size: 1em;
+    }
+    .ic3-form-group input:focus, .ic3-form-group select:focus { outline: none; border-color: #667eea; }
+    .ic3-saved-section {
+        background: white;
+        border: 2px solid #dee2e6;
+        border-radius: 10px;
+        margin-bottom: 14px;
+        overflow: hidden;
+    }
+    .ic3-saved-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 14px 18px;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        user-select: none;
+    }
+    .ic3-saved-header:hover { filter: brightness(0.92); }
+    .ic3-saved-header h3 { margin: 0; font-size: 1.2em; }
+    .ic3-saved-badge { background: rgba(255,255,255,0.22); padding: 4px 12px; border-radius: 14px; font-size: 0.88em; }
+    .ic3-saved-items { max-height: 0; overflow: hidden; transition: max-height 0.3s ease-out; }
+    .ic3-saved-items.expanded { max-height: 3000px; transition: max-height 0.5s ease-in; }
+    .ic3-saved-item {
+        border-bottom: 1px solid #e9ecef;
+        padding: 11px 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .ic3-saved-item:hover { background: #f8f9fa; }
+    .ic3-upload-box {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 24px;
+        border-left: 5px solid #667eea;
+    }
+    .ic3-coming-soon {
+        text-align: center;
+        padding: 60px 20px;
+        color: #6c757d;
+    }
+    .ic3-coming-soon h3 { font-size: 2em; margin-bottom: 10px; }
+    /* Print */
+    @media print {
+        .ic3-header, .ic3-tabs, .ic3-btn, .ic3-location-selector,
+        .ic3-date-selector, .ic3-controls-panel, #ic3Status,
+        .ic3-edit-btn, .app-navbar, .ic3-btn-center { display: none !important; }
+        .ic3-tab-content { display: block !important; }
+        #tabInventory { display: block !important; }
+        .ic3-categories-container {
+            max-height: none !important;
+            overflow: visible !important;
+            background: white !important;
+            columns: 5;
+            column-gap: 4px;
+        }
+        .ic3-category-section { break-inside: avoid; display: inline-block; width: 100%; margin-bottom: 2px; }
+        .ic3-category-header { font-size: 6pt; padding: 1px 2px; background: #eee !important; color: black !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .ic3-category-table { font-size: 4.5pt; }
+        .ic3-category-table thead { display: none; }
+        .ic3-category-table tbody td { padding: 0 1px; font-size: 4pt; border: 0.5pt solid #ddd; line-height: 1; }
+        .ic3-qty-input { width: 20px; font-size: 5pt; border: 0.5pt solid #000; padding: 0; }
+        @page { size: letter; margin: 0.2in 0.15in; }
+    }
+    @media (max-width: 768px) {
+        .ic3-wrapper { margin: -1rem; }
+        .ic3-header { padding: 18px 12px; }
+        .ic3-header h1 { font-size: 1.5em; }
+        .ic3-tab-content { padding: 16px; }
+        .ic3-btn { width: 100%; }
+        .ic3-btn-center { flex-direction: column; }
+        .ic3-controls-panel { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ic3-wrapper">
+    <div class="ic3-header">
+        <h1>&#127978; Inventory Control</h1>
+        <p>Multi-Location Inventory Management</p>
+    </div>
+
+    <div class="ic3-tabs">
+        <button class="ic3-tab active" onclick="ic3ShowTab('tabInventory', this)">Enter Inventory</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabSaved', this)">Saved Inventories</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabEstimate', this)">Estimated vs Actual</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabOrders', this)">Orders</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabProducts', this)">Manage Products</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabForecast', this)">Forecast</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabReports', this)">Reports</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabAnalytics', this)">&#129302; Analytics</button>
+        <button class="ic3-tab" onclick="ic3ShowTab('tabUsage', this)">&#128200; Usage History</button>
+    </div>
+
+    <!-- ── Enter Inventory ── -->
+    <div id="tabInventory" class="ic3-tab-content active">
+        <div class="ic3-location-selector">
+            {% for location in locations %}
+            <div class="ic3-location-option">
+                <input type="radio" name="ic3location" id="loc_{{ location.id }}"
+                       value="{{ location.id }}" data-name="{{ location.name }}"
+                       {% if loop.first %}checked{% endif %}>
+                <label for="loc_{{ location.id }}">&#128205; {{ location.name }}</label>
+            </div>
+            {% else %}
+            <p style="color:#6c757d;">No locations configured. Add locations in Admin.</p>
+            {% endfor %}
+        </div>
+
+        <div class="ic3-date-selector">
+            <label for="ic3InvDate">Select Date:</label>
+            <input type="date" id="ic3InvDate" />
+            <button class="ic3-btn ic3-btn-secondary" onclick="ic3SetToday()">Today</button>
+        </div>
+
+        <div class="ic3-controls-panel">
+            <div class="ic3-control-group">
+                <label for="ic3Search">&#128269; Search:</label>
+                <input type="text" class="ic3-search-box" id="ic3Search" placeholder="Search products..." oninput="ic3FilterProducts()">
+            </div>
+            <div class="ic3-control-group">
+                <label for="ic3SortBy">&#128202; Sort By:</label>
+                <select id="ic3SortBy" onchange="ic3DisplayProducts()">
+                    <option value="csv-order">CSV Order (Row Numbers)</option>
+                    <option value="category">By Category</option>
+                    <option value="product-name">By Product Name</option>
+                    <option value="product-number">By Product Number</option>
+                </select>
+            </div>
+            <div class="ic3-control-group">
+                <label for="ic3ViewMode">&#128065; View:</label>
+                <select id="ic3ViewMode" onchange="ic3DisplayProducts()">
+                    <option value="list">Single List View (Shows Row Order)</option>
+                    <option value="categorized">Categorized View (Groups by Category)</option>
+                </select>
+            </div>
+            <div class="ic3-control-group" style="justify-content:center;">
+                <label>
+                    <input type="checkbox" id="ic3ShowEdit" onchange="ic3DisplayProducts()" checked>
+                    Show Edit Buttons
+                </label>
+            </div>
+        </div>
+
+        <div class="ic3-btn-center">
+            <button class="ic3-btn ic3-btn-primary" onclick="ic3SaveInventory()">&#128190; Save Inventory</button>
+            <button class="ic3-btn ic3-btn-secondary" onclick="ic3LoadInventory()">&#128194; Load Inventory</button>
+            <button class="ic3-btn ic3-btn-success" onclick="window.print()">&#128424; Print</button>
+        </div>
+
+        <div id="ic3Status" class="ic3-status"></div>
+        <div class="ic3-categories-container" id="ic3CategoriesContainer"></div>
+    </div><!-- /tabInventory -->
+
+    <!-- ── Saved Inventories ── -->
+    <div id="tabSaved" class="ic3-tab-content">
+        <h2>Saved Inventories</h2>
+
+        <div class="ic3-upload-box">
+            <h3 style="margin-top:0;">&#128228; Upload Inventory from CSV</h3>
+            <p style="color:#6c757d;margin-bottom:14px;">Upload a CSV with <strong>Product Number</strong> and <strong>Quantity</strong> columns. Optionally include an <strong>Inventory Date</strong> column.</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:12px;">
+                <div>
+                    <label style="font-weight:600;display:block;margin-bottom:4px;">Location:</label>
+                    <select id="ic3UploadLoc" style="width:100%;padding:9px;border:2px solid #dee2e6;border-radius:8px;font-size:1em;">
+                        {% for location in locations %}
+                        <option value="{{ location.id }}">{{ location.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label style="font-weight:600;display:block;margin-bottom:4px;">Inventory Date:</label>
+                    <input type="date" id="ic3UploadDate" style="width:100%;padding:9px;border:2px solid #dee2e6;border-radius:8px;font-size:1em;" />
+                </div>
+            </div>
+            <label for="ic3UploadFile" class="ic3-btn ic3-btn-primary" style="cursor:pointer;display:inline-block;">&#128193; Select CSV File</label>
+            <input type="file" id="ic3UploadFile" accept=".csv,.xlsx,.xls" style="display:none;" onchange="ic3UploadInventory()">
+            <div id="ic3UploadStatus" style="margin-top:10px;padding:10px;border-radius:6px;display:none;"></div>
+        </div>
+
+        <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+            <button class="ic3-btn ic3-btn-secondary" onclick="ic3LoadInventoriesList()">&#128260; Refresh</button>
+            <button class="ic3-btn ic3-btn-secondary" onclick="ic3ToggleAllSections()">&#128194; Expand / Collapse All</button>
+        </div>
+
+        <div id="ic3InventoriesList"></div>
+    </div><!-- /tabSaved -->
+
+    <!-- ── Estimated vs Actual (stub) ── -->
+    <div id="tabEstimate" class="ic3-tab-content">
+        <div class="ic3-coming-soon">
+            <div style="font-size:3em;">&#128202;</div>
+            <h3>Estimated vs Actual</h3>
+            <p>This feature compares forecast vs real inventory counts.<br>Available in Inventory Control standalone app.</p>
+        </div>
+    </div>
+
+    <!-- ── Orders ── -->
+    <div id="tabOrders" class="ic3-tab-content">
+        <h2>Orders</h2>
+        <div style="background:#f8f9fa;padding:18px;border-radius:10px;margin-bottom:20px;border-left:5px solid #667eea;">
+            <h3 style="margin-top:0;">&#128230; Log New Order</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px;">
+                <div class="ic3-form-group" style="margin:0;">
+                    <label>Vendor</label>
+                    <input type="text" id="ic3OrdVendor" placeholder="Vendor name">
+                </div>
+                <div class="ic3-form-group" style="margin:0;">
+                    <label>Total ($)</label>
+                    <input type="number" id="ic3OrdTotal" placeholder="0.00" step="0.01" min="0">
+                </div>
+                <div class="ic3-form-group" style="margin:0;">
+                    <label>Notes</label>
+                    <input type="text" id="ic3OrdNotes" placeholder="Optional notes">
+                </div>
+            </div>
+            <button class="ic3-btn ic3-btn-primary" onclick="ic3SaveOrder()">Save Order</button>
+        </div>
+        <button class="ic3-btn ic3-btn-secondary" onclick="ic3LoadOrders()" style="margin-bottom:16px;">&#128260; Refresh Orders</button>
+        <div id="ic3OrdersContainer"></div>
+    </div><!-- /tabOrders -->
+
+    <!-- ── Manage Products ── -->
+    <div id="tabProducts" class="ic3-tab-content">
+        <h2>Product List Management</h2>
+
+        <div style="margin-bottom:20px;display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="ic3-btn ic3-btn-primary" onclick="ic3ToggleAddProduct()">&#10133; Add Product</button>
+            <label for="ic3ProductCSV" class="ic3-btn ic3-btn-success" style="cursor:pointer;">&#128228; Upload CSV</label>
+            <input type="file" id="ic3ProductCSV" accept=".csv" style="display:none;" onchange="ic3UploadProducts()">
+        </div>
+
+        <div id="ic3AddProductForm" style="display:none;background:#f8f9fa;padding:20px;border-radius:10px;margin-bottom:20px;">
+            <h3>Add New Product</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;">
+                <div class="ic3-form-group" style="margin:0;"><label>Product Number</label><input type="text" id="ic3NewNum"></div>
+                <div class="ic3-form-group" style="margin:0;"><label>Description *</label><input type="text" id="ic3NewDesc"></div>
+                <div class="ic3-form-group" style="margin:0;"><label>Brand</label><input type="text" id="ic3NewBrand"></div>
+                <div class="ic3-form-group" style="margin:0;"><label>Package Size</label><input type="text" id="ic3NewSize"></div>
+                <div class="ic3-form-group" style="margin:0;"><label>Group / Category</label><input type="text" id="ic3NewGroup" placeholder="e.g. BEVERAGES"></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;">
+                <button class="ic3-btn ic3-btn-primary" onclick="ic3AddProduct()">Save Product</button>
+                <button class="ic3-btn ic3-btn-secondary" onclick="ic3ToggleAddProduct()">Cancel</button>
+            </div>
+        </div>
+
+        <input type="text" class="ic3-search-box" id="ic3ProdSearch" placeholder="&#128269; Search products..." oninput="ic3FilterProductList()" style="margin-bottom:14px;">
+
+        <table class="ic3-product-table" id="ic3ProductMgmtTable">
+            <thead>
+                <tr>
+                    <th style="width:40px;">#</th>
+                    <th>Category</th>
+                    <th>Product #</th>
+                    <th>Description</th>
+                    <th>Brand</th>
+                    <th>Package Size</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="ic3ProductMgmtBody"></tbody>
+        </table>
+    </div><!-- /tabProducts -->
+
+    <!-- ── Forecast (stub) ── -->
+    <div id="tabForecast" class="ic3-tab-content">
+        <div class="ic3-coming-soon">
+            <div style="font-size:3em;">&#128161;</div>
+            <h3>Forecast</h3>
+            <p>AI-powered demand forecasting available in Inventory Control standalone app.</p>
+        </div>
+    </div>
+
+    <!-- ── Reports (stub) ── -->
+    <div id="tabReports" class="ic3-tab-content">
+        <div class="ic3-coming-soon">
+            <div style="font-size:3em;">&#128203;</div>
+            <h3>Reports</h3>
+            <p>Weekly usage, price fluctuation, and period usage reports available in Inventory Control standalone app.</p>
+        </div>
+    </div>
+
+    <!-- ── Analytics (stub) ── -->
+    <div id="tabAnalytics" class="ic3-tab-content">
+        <div class="ic3-coming-soon">
+            <div style="font-size:3em;">&#129302;</div>
+            <h3>Analytics</h3>
+            <p>ML-powered trend analysis available in Inventory Control standalone app.</p>
+        </div>
+    </div>
+
+    <!-- ── Usage History (stub) ── -->
+    <div id="tabUsage" class="ic3-tab-content">
+        <div class="ic3-coming-soon">
+            <div style="font-size:3em;">&#128200;</div>
+            <h3>Usage History</h3>
+            <p>Any-to-any period usage calculation available in Inventory Control standalone app.</p>
+        </div>
+    </div>
+
+</div><!-- /ic3-wrapper -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let ic3Products = [];
+let ic3AllExpanded = false;
+
+function ic3Safe(value) {
+    return value === null || value === undefined ? '' : String(value);
+}
+
+function ic3EscJsSingleQuote(value) {
+    return ic3Safe(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+// ── Tab handling ───────────────────────────────────────────────────────────
+function ic3ShowTab(tabId, btn) {
+    const tab = document.getElementById(tabId);
+    if (!tab) return;
+    document.querySelectorAll('.ic3-tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.ic3-tab').forEach(b => b.classList.remove('active'));
+    tab.classList.add('active');
+    btn.classList.add('active');
+    if (tabId === 'tabSaved') ic3LoadInventoriesList();
+    if (tabId === 'tabProducts') ic3DisplayProductMgmt();
+    if (tabId === 'tabOrders') ic3LoadOrders();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function ic3GetLocationId() {
+    const r = document.querySelector('input[name="ic3location"]:checked');
+    return r ? r.value : '';
+}
+function ic3GetLocationName() {
+    const r = document.querySelector('input[name="ic3location"]:checked');
+    return r ? (r.dataset.name || r.value) : '';
+}
+function ic3SetToday() {
+    const today = new Date().toISOString().split('T')[0];
+    const el = document.getElementById('ic3InvDate');
+    if (el) el.value = today;
+}
+function ic3ShowStatus(msg, type) {
+    const el = document.getElementById('ic3Status');
+    el.textContent = msg;
+    el.className = 'ic3-status ' + type;
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ── Load product library ──────────────────────────────────────────────────
+function ic3LoadProducts() {
+    fetch('/inventory/api/products?t=' + Date.now())
+        .then(r => r.json())
+        .then(data => {
+            ic3Products = data.products || [];
+            try {
+                ic3DisplayProducts();
+            } catch (err) {
+                ic3ShowStatus('Inventory UI error while rendering products.', 'error');
+                console.error('ic3DisplayProducts error', err);
+            }
+        })
+        .catch(err => {
+            const c = document.getElementById('ic3CategoriesContainer');
+            if (c) c.innerHTML = '<div style="text-align:center;padding:40px;color:#dc3545;"><h3>Error loading products</h3><p>' + err + '</p></div>';
+        });
+}
+
+// ── Display products (Enter Inventory tab) ────────────────────────────────
+function ic3DisplayProducts() {
+    const container = document.getElementById('ic3CategoriesContainer');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!ic3Products.length) {
+        container.innerHTML = '<div style="text-align:center;padding:40px;color:#6c757d;"><h3>No products loaded</h3><p>Add products or upload a CSV in the Manage Products tab.</p></div>';
+        return;
+    }
+    const viewMode = document.getElementById('ic3ViewMode').value;
+    const sortBy = document.getElementById('ic3SortBy').value;
+    const showEdit = document.getElementById('ic3ShowEdit').checked;
+    if (viewMode === 'list') {
+        ic3DisplayAsList(sortBy, showEdit, container);
+    } else {
+        ic3DisplayAsCategorized(sortBy, showEdit, container);
+    }
+}
+
+function ic3DisplayAsCategorized(sortBy, showEdit, container) {
+    const order = [];
+    const cats = {};
+    ic3Products.forEach(p => {
+        const g = p.group_name || 'OTHER';
+        if (!cats[g]) { cats[g] = []; order.push(g); }
+        cats[g].push(p);
+    });
+    if (sortBy === 'product-name') {
+        order.forEach(g => cats[g].sort((a,b) => (a.name||'').localeCompare(b.name||'')));
+    } else if (sortBy === 'product-number') {
+        order.forEach(g => cats[g].sort((a,b) => (a.product_number||'').localeCompare(b.product_number||'')));
+    }
+    order.forEach(g => {
+        const sec = document.createElement('div');
+        sec.className = 'ic3-category-section';
+        let html = '<div class="ic3-category-header">' + g.toUpperCase() + '</div>';
+        html += '<table class="ic3-category-table"><thead><tr>';
+        html += '<th style="width:35%">Item</th><th style="width:25%">Package</th><th style="width:15%">Qty</th>';
+        if (showEdit) html += '<th style="width:25%">Actions</th>';
+        html += '</tr></thead><tbody>';
+        cats[g].forEach(p => {
+            const productNum = ic3Safe(p.product_number);
+            const safeProductNum = ic3EscJsSingleQuote(productNum);
+            html += '<tr><td>' + (p.name||'') + '</td><td>' + (p.package_size||'') + '</td>';
+            html += '<td><input type="number" class="ic3-qty-input" id="qty_' + productNum + '" value="0" min="0" step="0.25"></td>';
+            if (showEdit) html += '<td><button class="ic3-edit-btn" onclick="ic3QuickEdit(\'' + safeProductNum + '\',\'' + ic3EscJsSingleQuote(p.id || '') + '\')">&#9999; Edit</button></td>';
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+        sec.innerHTML = html;
+        container.appendChild(sec);
+    });
+}
+
+function ic3DisplayAsList(sortBy, showEdit, container) {
+    let prods = [...ic3Products];
+    if (sortBy === 'product-name') prods.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+    else if (sortBy === 'product-number') prods.sort((a,b) => (a.product_number||'').localeCompare(b.product_number||''));
+    else if (sortBy === 'category') prods.sort((a,b) => (a.group_name||'OTHER').localeCompare(b.group_name||'OTHER') || (a.name||'').localeCompare(b.name||''));
+    const sec = document.createElement('div');
+    sec.className = 'ic3-category-section';
+    let html = '<div class="ic3-category-header">ALL PRODUCTS</div>';
+    html += '<table class="ic3-category-table"><thead><tr>';
+    html += '<th style="width:18%">Category</th><th style="width:30%">Item</th><th style="width:20%">Package</th><th style="width:12%">Qty</th>';
+    if (showEdit) html += '<th style="width:20%">Actions</th>';
+    html += '</tr></thead><tbody>';
+    prods.forEach(p => {
+        const productNum = ic3Safe(p.product_number);
+        const safeProductNum = ic3EscJsSingleQuote(productNum);
+        html += '<tr>';
+        html += '<td><span style="background:#e9ecef;padding:2px 6px;border-radius:3px;font-size:0.75em;">' + (p.group_name||'OTHER') + '</span></td>';
+        html += '<td>' + (p.name||'') + '</td><td>' + (p.package_size||'') + '</td>';
+        html += '<td><input type="number" class="ic3-qty-input" id="qty_' + productNum + '" value="0" min="0" step="0.25"></td>';
+        if (showEdit) html += '<td><button class="ic3-edit-btn" onclick="ic3QuickEdit(\'' + safeProductNum + '\',\'' + ic3EscJsSingleQuote(p.id || '') + '\')">&#9999; Edit</button></td>';
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+    sec.innerHTML = html;
+    container.appendChild(sec);
+}
+
+function ic3FilterProducts() {
+    const term = document.getElementById('ic3Search').value.toLowerCase();
+    document.querySelectorAll('#ic3CategoriesContainer .ic3-category-section').forEach(sec => {
+        let hasVisible = false;
+        sec.querySelectorAll('tbody tr').forEach(row => {
+            const show = !term || row.textContent.toLowerCase().includes(term);
+            row.style.display = show ? '' : 'none';
+            if (show) hasVisible = true;
+        });
+        sec.style.display = hasVisible ? '' : 'none';
+    });
+}
+
+// ── Save / Load inventory ─────────────────────────────────────────────────
+function ic3SaveInventory() {
+    const locationId = ic3GetLocationId();
+    const snapshotDate = document.getElementById('ic3InvDate').value;
+    if (!snapshotDate) { ic3ShowStatus('Please select a date', 'error'); return; }
+    const inventory = {};
+    ic3Products.forEach(p => {
+        const el = document.getElementById('qty_' + p.product_number);
+        if (el && parseFloat(el.value) > 0) inventory[p.product_number] = parseFloat(el.value);
+    });
+    fetch('/inventory/api/inventory/save', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({location_id: locationId, snapshot_date: snapshotDate, inventory})
+    })
+    .then(r => r.json())
+    .then(d => ic3ShowStatus(d.ok ? 'Inventory saved successfully!' : ('Error: ' + d.error), d.ok ? 'success' : 'error'))
+    .catch(() => ic3ShowStatus('Error saving inventory', 'error'));
+}
+
+function ic3LoadInventory() {
+    const locationId = ic3GetLocationId();
+    const snapshotDate = document.getElementById('ic3InvDate').value;
+    if (!snapshotDate) { ic3ShowStatus('Please select a date', 'error'); return; }
+    fetch('/inventory/api/inventory/' + locationId + '/' + snapshotDate)
+        .then(r => r.json())
+        .then(data => {
+            ic3Products.forEach(p => {
+                const el = document.getElementById('qty_' + p.product_number);
+                if (el) el.value = 0;
+            });
+            (data.rows || []).forEach(row => {
+                const el = document.getElementById('qty_' + row.product_number);
+                if (el) el.value = row.quantity ?? 0;
+            });
+            ic3ShowStatus('Inventory loaded for ' + ic3GetLocationName() + ' on ' + snapshotDate, 'success');
+        })
+        .catch(() => ic3ShowStatus('Error loading inventory', 'error'));
+}
+
+function ic3QuickEdit(productNum, productId) {
+    const p = ic3Products.find(x => x.product_number === productNum);
+    if (!p) { alert('Product not found'); return; }
+    const newDesc = prompt('Description:', p.name); if (newDesc === null) return;
+    const newBrand = prompt('Brand:', p.brand || ''); if (newBrand === null) return;
+    const newSize = prompt('Package Size:', p.package_size || ''); if (newSize === null) return;
+    const newGroup = prompt('Category/Group:', p.group_name || ''); if (newGroup === null) return;
+    const url = productId ? ('/inventory/api/products/' + productId) : null;
+    if (!url) { ic3ShowStatus('Cannot edit: product ID missing', 'error'); return; }
+    fetch(url, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: newDesc, brand: newBrand, package_size: newSize, group_name: newGroup})
+    })
+    .then(r => r.json())
+    .then(d => { if (d.ok) { ic3LoadProducts(); ic3ShowStatus('Product updated', 'success'); } else alert('Error: ' + d.error); })
+    .catch(() => ic3ShowStatus('Error updating product', 'error'));
+}
+
+// ── Saved Inventories tab ─────────────────────────────────────────────────
+function ic3LoadInventoriesList() {
+    fetch('/inventory/api/inventory/list')
+        .then(r => r.json())
+        .then(data => ic3DisplayInventoriesList(data.items || []))
+        .catch(() => { document.getElementById('ic3InventoriesList').innerHTML = '<p style="color:#dc3545;">Error loading inventories.</p>'; });
+}
+
+function ic3DisplayInventoriesList(items) {
+    const container = document.getElementById('ic3InventoriesList');
+    if (!items.length) {
+        container.innerHTML = '<p style="text-align:center;color:#6c757d;padding:40px;">No saved inventories found.</p>';
+        return;
+    }
+    const byLoc = {};
+    items.forEach(inv => {
+        const key = inv.location_id;
+        if (!byLoc[key]) byLoc[key] = {name: inv.location_name || inv.location_id, items: []};
+        byLoc[key].items.push(inv);
+    });
+    Object.values(byLoc).forEach(loc => loc.items.sort((a,b) => b.snapshot_date.localeCompare(a.snapshot_date)));
+    container.innerHTML = '';
+    Object.entries(byLoc).sort((a,b) => a[1].name.localeCompare(b[1].name)).forEach(([locId, loc]) => {
+        const sec = document.createElement('div');
+        sec.className = 'ic3-saved-section';
+        const itemsId = 'saved_loc_' + locId.replace(/[^a-z0-9]/gi,'_');
+        sec.innerHTML = `
+            <div class="ic3-saved-header" onclick="ic3ToggleSavedSection('${itemsId}')">
+                <h3>&#128205; ${loc.name}</h3>
+                <span class="ic3-saved-badge">${loc.items.length} inventories</span>
+            </div>
+            <div class="ic3-saved-items expanded" id="${itemsId}">
+                ${loc.items.map(inv => `
+                <div class="ic3-saved-item">
+                    <div>
+                        <span style="font-weight:600;">&#128197; ${inv.snapshot_date}</span>
+                        <span style="color:#6c757d;margin-left:12px;">${inv.item_count} items</span>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="ic3-btn ic3-btn-primary" style="padding:6px 14px;font-size:0.88em;" onclick="ic3ViewSaved('${locId}','${inv.snapshot_date}')">&#128065; View</button>
+                        <button class="ic3-btn ic3-btn-danger" style="padding:6px 14px;font-size:0.88em;" onclick="ic3DeleteSaved('${locId}','${inv.snapshot_date}')">&#128465;</button>
+                    </div>
+                </div>`).join('')}
+            </div>`;
+        container.appendChild(sec);
+    });
+}
+
+function ic3ToggleSavedSection(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('expanded');
+}
+
+function ic3ToggleAllSections() {
+    ic3AllExpanded = !ic3AllExpanded;
+    document.querySelectorAll('.ic3-saved-items').forEach(el => {
+        el.classList.toggle('expanded', ic3AllExpanded);
+    });
+}
+
+function ic3ViewSaved(locationId, snapshotDate) {
+    // Switch to Enter Inventory tab with this location+date pre-loaded
+    document.querySelectorAll('input[name="ic3location"]').forEach(r => { r.checked = r.value === locationId; });
+    document.getElementById('ic3InvDate').value = snapshotDate;
+    document.querySelectorAll('.ic3-tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.ic3-tab').forEach(b => b.classList.remove('active'));
+    document.getElementById('tabInventory').classList.add('active');
+    document.querySelector('.ic3-tab').classList.add('active');
+    ic3LoadInventory();
+}
+
+function ic3DeleteSaved(locationId, snapshotDate) {
+    if (!confirm('Delete inventory for ' + snapshotDate + '?')) return;
+    fetch('/inventory/api/inventory/delete', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({location_id: locationId, snapshot_date: snapshotDate})
+    })
+    .then(r => r.json())
+    .then(d => { if (d.ok) ic3LoadInventoriesList(); else alert('Error: ' + d.error); })
+    .catch(() => alert('Error deleting inventory'));
+}
+
+function ic3UploadInventory() {
+    const file = document.getElementById('ic3UploadFile').files[0];
+    if (!file) return;
+    const locationId = document.getElementById('ic3UploadLoc').value;
+    const date = document.getElementById('ic3UploadDate').value;
+    const form = new FormData();
+    form.append('file', file);
+    form.append('location_id', locationId);
+    if (date) form.append('inventory_date', date);
+    const statusEl = document.getElementById('ic3UploadStatus');
+    statusEl.style.display = 'block';
+    statusEl.style.background = '#d1ecf1';
+    statusEl.style.color = '#0c5460';
+    statusEl.textContent = 'Uploading...';
+    fetch('/inventory/api/inventory/upload', {method:'POST', body: form})
+        .then(r => r.json())
+        .then(d => {
+            statusEl.style.background = d.ok ? '#d4edda' : '#f8d7da';
+            statusEl.style.color = d.ok ? '#155724' : '#721c24';
+            statusEl.textContent = d.ok ? ('Uploaded ' + (d.saved_dates_count||0) + ' date(s) successfully.') : ('Error: ' + d.error);
+            if (d.ok) ic3LoadInventoriesList();
+        })
+        .catch(() => { statusEl.style.background='#f8d7da'; statusEl.style.color='#721c24'; statusEl.textContent='Upload failed.'; });
+}
+
+// ── Orders tab ────────────────────────────────────────────────────────────
+function ic3SaveOrder() {
+    const vendor = document.getElementById('ic3OrdVendor').value.trim();
+    const total = document.getElementById('ic3OrdTotal').value;
+    const notes = document.getElementById('ic3OrdNotes').value.trim();
+    fetch('/inventory/api/orders', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({vendor, total_price: parseFloat(total)||0, notes})
+    })
+    .then(r => r.json())
+    .then(() => { ic3LoadOrders(); document.getElementById('ic3OrdVendor').value=''; document.getElementById('ic3OrdTotal').value=''; document.getElementById('ic3OrdNotes').value=''; })
+    .catch(() => alert('Error saving order'));
+}
+
+function ic3LoadOrders() {
+    fetch('/inventory/api/orders')
+        .then(r => r.json())
+        .then(data => {
+            const orders = data.orders || [];
+            const c = document.getElementById('ic3OrdersContainer');
+            if (!orders.length) { c.innerHTML = '<p style="color:#6c757d;text-align:center;padding:30px;">No orders logged yet.</p>'; return; }
+            let html = '<table class="ic3-product-table"><thead><tr><th>Date</th><th>Vendor</th><th>Total</th><th>Notes</th></tr></thead><tbody>';
+            orders.slice().reverse().forEach(o => {
+                html += '<tr><td>' + (o.created_at||'').split('T')[0] + '</td><td>' + (o.vendor||'-') + '</td><td>$' + parseFloat(o.total_price||0).toFixed(2) + '</td><td>' + (o.notes||'-') + '</td></tr>';
+            });
+            html += '</tbody></table>';
+            c.innerHTML = html;
+        })
+        .catch(() => { document.getElementById('ic3OrdersContainer').innerHTML = '<p style="color:#dc3545;">Error loading orders.</p>'; });
+}
+
+// ── Manage Products tab ───────────────────────────────────────────────────
+function ic3ToggleAddProduct() {
+    const f = document.getElementById('ic3AddProductForm');
+    f.style.display = f.style.display === 'none' ? 'block' : 'none';
+}
+
+function ic3AddProduct() {
+    const name = document.getElementById('ic3NewDesc').value.trim();
+    if (!name) { alert('Description is required'); return; }
+    fetch('/inventory/api/products', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+            product_number: document.getElementById('ic3NewNum').value.trim(),
+            name,
+            brand: document.getElementById('ic3NewBrand').value.trim(),
+            package_size: document.getElementById('ic3NewSize').value.trim(),
+            group_name: document.getElementById('ic3NewGroup').value.trim()
+        })
+    })
+    .then(r => r.json())
+    .then(d => {
+        if (d.ok) {
+            ic3ToggleAddProduct();
+            ['ic3NewNum','ic3NewDesc','ic3NewBrand','ic3NewSize','ic3NewGroup'].forEach(id => document.getElementById(id).value='');
+            ic3LoadProducts();
+            ic3DisplayProductMgmt();
+        } else alert('Error: ' + d.error);
+    })
+    .catch(() => alert('Error adding product'));
+}
+
+function ic3DisplayProductMgmt() {
+    if (!ic3Products.length) { ic3LoadProducts(); return; }
+    const body = document.getElementById('ic3ProductMgmtBody');
+    const term = (document.getElementById('ic3ProdSearch').value||'').toLowerCase();
+    const rows = ic3Products.filter(p => !term || (ic3Safe(p.name) + ic3Safe(p.product_number) + ic3Safe(p.group_name)).toLowerCase().includes(term));
+    body.innerHTML = rows.map((p,i) => `
+        <tr>
+            <td>${i+1}</td>
+            <td><span style="background:#e9ecef;padding:2px 6px;border-radius:3px;font-size:0.78em;">${p.group_name||'OTHER'}</span></td>
+            <td>${p.product_number||'-'}</td>
+            <td>${p.name}</td>
+            <td>${p.brand||'-'}</td>
+            <td>${p.package_size||'-'}</td>
+            <td><button class="ic3-edit-btn" onclick="ic3QuickEdit('${ic3EscJsSingleQuote(p.product_number||'')}','${ic3EscJsSingleQuote(p.id||'')}')">&#9999; Edit</button></td>
+        </tr>`).join('');
+}
+
+function ic3FilterProductList() {
+    ic3DisplayProductMgmt();
+}
+
+function ic3UploadProducts() {
+    const file = document.getElementById('ic3ProductCSV').files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file);
+    fetch('/inventory/api/products/upload', {method:'POST', body:form})
+        .then(r => r.json())
+        .then(d => {
+            if (d.ok) { alert('Products uploaded: added=' + (d.added||0) + ', updated=' + (d.updated||0)); ic3LoadProducts(); }
+            else alert('Error: ' + d.error);
+        })
+        .catch(() => alert('Upload failed'));
+}
+
+Object.assign(window, {
+    ic3ShowTab,
+    ic3SetToday,
+    ic3SaveInventory,
+    ic3LoadInventory,
+    ic3LoadInventoriesList,
+    ic3ToggleAllSections,
+    ic3SaveOrder,
+    ic3LoadOrders,
+    ic3ToggleAddProduct,
+    ic3AddProduct,
+    ic3QuickEdit,
+    ic3ViewSaved,
+    ic3DeleteSaved,
+    ic3ToggleSavedSection,
+    ic3UploadInventory,
+    ic3UploadProducts,
+    ic3FilterProducts,
+    ic3FilterProductList,
+    ic3DisplayProducts,
+    ic3DisplayProductMgmt,
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    ic3SetToday();
+    ic3LoadProducts();
+});
+</script>
+{% endblock %}

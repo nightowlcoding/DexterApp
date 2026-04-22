@@ -10,10 +10,14 @@ cd "Inventory Control 2"
 
 ### Windows Users:
 Double-click `start.bat`
+\- First run creates a local `venv`, installs dependencies, and starts the app
 
 ### Or use Python directly:
 ```bash
 cd "Inventory Control 2"
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
 python app.py
 ```
 
@@ -72,7 +76,7 @@ This folder contains:
 ## 🆘 Quick Troubleshooting
 
 **Problem:** Can't run the application
-**Solution:** Install dependencies: `pip install flask pandas`
+**Solution:** Run `start.bat` once from this folder (it auto-creates `venv` and installs dependencies)
 
 **Problem:** Port already in use
 **Solution:** Edit app.py, change port from 5002 to 5003

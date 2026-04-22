@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+
+{% block title %}Daily Log - Manager App{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sticky-card {
+        position: sticky;
+        top: 96px;
+    }
+
+    .employee-row {
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-radius: 14px;
+        padding: 14px;
+        background: #fff;
+    }
+
+    .summary-table td {
+        padding: 0.35rem 0;
+    }
+
+    .money-pill {
+        font-variant-numeric: tabular-nums;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="page-header mb-4">
+        <div>
+            <h1><i class="bi bi-calendar-check me-2" style="color:var(--brand-gold);"></i>Daily Operations Log</h1>
+            <p class="text-muted mb-0">Manager App workflow inside RestaurantStack</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            {% if locations %}
+            <select class="form-select" id="locationSelector" onchange="changeSelection()" style="width:auto; min-width:180px;">
+                {% for location in locations %}
+                <option value="{{ location.id }}" {% if location.id == selected_location_id %}selected{% endif %}>{{ location.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <input type="date" id="dateSelector" class="form-control" value="{{ date }}" onchange="changeSelection()" style="width:auto;">
+            <a href="{{ url_for('operations.operations_home') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Dashboard
+            </a>
+        </div>
+    </div>
+
+    {% if not locations %}
+    <div class="alert alert-info mb-0">No locations were migrated for this company yet.</div>
+    {% else %}
+    <form method="POST" id="dailyLogForm">
+        <input type="hidden" name="date" value="{{ date }}">
+        <input type="hidden" name="location_id" value="{{ selected_location_id }}">
+        <input type="hidden" name="employee_data" id="employee_data" value="">
+        <input type="hidden" name="deposit_amount" id="deposit_amount" value="{{ log_data.deposit_amount if log_data else 0 }}">
+        <input type="hidden" name="drawer_total" id="drawer_total" value="{{ log_data.drawer_total if log_data else 0 }}">
+
+        <!-- Mobile Tabs Nav -->
+        <ul class="mobile-tabs-nav nav" role="tablist">
+            <li class="nav-item flex-fill">
+                <button type="button" class="nav-link active w-100" onclick="switchDailyTab(this,'tabEmployees')">
+                    <i class="bi bi-people"></i>Employees
+                </button>
+            </li>
+            <li class="nav-item flex-fill">
+                <button type="button" class="nav-link w-100" onclick="switchDailyTab(this,'tabCash')">
+                    <i class="bi bi-cash-stack"></i>Cash
+                </button>
+            </li>
+            <li class="nav-item flex-fill">
+                <button type="button" class="nav-link w-100" onclick="switchDailyTab(this,'tabSummary')">
+                    <i class="bi bi-calculator"></i>Summary
+                </button>
+            </li>
+        </ul>
+
+        <div class="row g-4">
+            <div class="col-xl-7 mobile-tab-pane active" id="tabEmployees">
+                <div class="card border-0 shadow-sm mb-4" style="border-left:4px solid var(--brand-red) !important;">
+                    <div class="card-header text-white py-3" style="background:var(--brand-red);">
+                        <h5 class="mb-0"><i class="bi bi-person-plus"></i> Add Employee Entry</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Name</label>
+                                <input type="text" id="emp_name" class="form-control" list="employeeNameList" placeholder="Employee Name">
+                                <datalist id="employeeNameList">
+                                    {% for name in employee_names %}
+                                    <option value="{{ name }}"></option>
+                                    {% endfor %}
+                                </datalist>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Shift</label>
+                                <select id="emp_shift" class="form-select">
+                                    <option value="Day">Day</option>
+                                    <option value="Night">Night</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Area</label>
+                                <select id="emp_area" class="form-select">
+                                    <option value="Dining">Dining</option>
+                                    <option value="Bar">Bar</option>
+                                    <option value="To Go">To Go</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Cash</label>
+                                <input type="number" id="emp_cash" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">CC Tips</label>
+                                <input type="number" id="emp_cc_tips" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Visa</label>
+                                <input type="number" id="emp_visa" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Mastercard</label>
+                                <input type="number" id="emp_mastercard" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Amex</label>
+                                <input type="number" id="emp_amex" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Discover</label>
+                                <input type="number" id="emp_discover" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Beer</label>
+                                <input type="number" id="emp_beer" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Liquor</label>
+                                <input type="number" id="emp_liquor" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Wine</label>
+                                <input type="number" id="emp_wine" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Food</label>
+                                <input type="number" id="emp_food" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Voids</label>
+                                <input type="number" id="emp_voids" class="form-control" step="0.01" value="0.00">
+                            </div>
+                            <div class="col-md-12 d-flex gap-2">
+                                <button type="button" class="btn btn-primary" onclick="addEmployeeEntry()">
+                                    <i class="bi bi-save"></i> Save Entry
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="clearEmployeeForm()">
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="bi bi-people"></i> Employee Entries</h5>
+                        <span class="badge text-bg-primary" id="employeeCount">0</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-3" id="employeeList"></div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white py-3">
+                        <h5 class="mb-0"><i class="bi bi-journal-text"></i> Notes</h5>
+                    </div>
+                    <div class="card-body">
+                        <textarea name="notes" class="form-control" rows="4" placeholder="Shift notes, comps, operational issues, staffing notes...">{{ log_data.notes if log_data else '' }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-5">
+                <div class="sticky-card d-flex flex-column gap-4">
+
+                    <!-- Tab: Cash Drawer (mobile tab 2, always visible on desktop) -->
+                    <div class="mobile-tab-pane active" id="tabCash">
+                        <div class="card shadow-sm">
+                            <div class="card-header text-white py-3" style="background:var(--brand-black);">
+                                <h5 class="mb-0"><i class="bi bi-cash-stack"></i> Cash Drawer Count</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    {% for field, label in [('pennies','Pennies'),('nickels','Nickels'),('dimes','Dimes'),('quarters','Quarters'),('ones','$1 Bills'),('fives','$5 Bills'),('tens','$10 Bills'),('twenties','$20 Bills'),('fifties','$50 Bills'),('hundreds','$100 Bills')] %}
+                                    <div class="col-6 col-md-6">
+                                        <label class="form-label">{{ label }}</label>
+                                        <input type="number" class="form-control drawer-field" name="{{ field }}" data-field="{{ field }}" value="{{ log_data[field] if log_data else 0 }}" step="0.01">
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="alert alert-info mt-3 mb-0">
+                                    <strong>Drawer Total:</strong> $<span id="drawerTotalLabel">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div><!-- /tabCash -->
+
+                    <!-- Tab: Summary + Deposit (mobile tab 3, always visible on desktop) -->
+                    <div class="mobile-tab-pane active" id="tabSummary">
+                        <div class="card shadow-sm mb-4">
+                            <div class="card-header text-white py-3" style="background:var(--brand-red);">
+                                <h5 class="mb-0"><i class="bi bi-calculator"></i> Totals</h5>
+                            </div>
+                            <div class="card-body">
+                                <table class="table summary-table mb-0">
+                                    <tr><td>Total Cash</td><td class="text-end money-pill">$<span id="total_cash">0.00</span></td></tr>
+                                    <tr><td>Total CC Tips</td><td class="text-end money-pill">$<span id="total_cc_tips">0.00</span></td></tr>
+                                    <tr><td>Total Credit</td><td class="text-end money-pill">$<span id="total_credit">0.00</span></td></tr>
+                                    <tr><td>Total Beer</td><td class="text-end money-pill">$<span id="total_beer">0.00</span></td></tr>
+                                    <tr><td>Total Liquor</td><td class="text-end money-pill">$<span id="total_liquor">0.00</span></td></tr>
+                                    <tr><td>Total Wine</td><td class="text-end money-pill">$<span id="total_wine">0.00</span></td></tr>
+                                    <tr><td>Total Food</td><td class="text-end money-pill">$<span id="total_food">0.00</span></td></tr>
+                                    <tr class="table-success"><td><strong>Total Net Sales</strong></td><td class="text-end money-pill"><strong>$<span id="total_sales">0.00</span></strong></td></tr>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="card shadow-sm mb-4">
+                            <div class="card-header py-3" style="background:var(--brand-gold); color:#fff;">
+                                <h5 class="mb-0"><i class="bi bi-receipt"></i> Cash Deductions</h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="deductionsContainer" class="d-grid gap-2 mb-3"></div>
+                                <button type="button" class="btn btn-gold" onclick="addDeductionRow()">
+                                    <i class="bi bi-plus-circle"></i> Add Deduction
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card shadow-sm" style="border-left:4px solid #2e7d32;">
+                            <div class="card-header text-white py-3" style="background:#2e7d32;">
+                                <h5 class="mb-0"><i class="bi bi-bank"></i> Expected Deposit</h5>
+                            </div>
+                            <div class="card-body">
+                                <table class="table summary-table mb-3">
+                                    <tr><td>Total Cash</td><td class="text-end">$<span id="deposit_total_cash">0.00</span></td></tr>
+                                    <tr><td>Total CC Tips</td><td class="text-end text-danger">- $<span id="deposit_total_cc_tips">0.00</span></td></tr>
+                                    <tr><td>Cash Deductions</td><td class="text-end text-danger">- $<span id="deposit_cash_deductions">0.00</span></td></tr>
+                                    <tr class="table-success"><td><strong>Deposit</strong></td><td class="text-end"><strong>$<span id="expected_deposit">0.00</span></strong></td></tr>
+                                </table>
+                                <button type="submit" class="btn btn-primary btn-lg w-100">
+                                    <i class="bi bi-save"></i> Save Daily Log
+                                </button>
+                            </div>
+                        </div>
+                    </div><!-- /tabSummary -->
+
+                </div><!-- /sticky-card -->
+            </div><!-- /col-xl-5 -->
+        </div>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function switchDailyTab(btn, tabId) {
+    document.querySelectorAll('.mobile-tabs-nav .nav-link').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (window.innerWidth >= 768) return;
+    document.querySelectorAll('.mobile-tab-pane').forEach(p => p.classList.remove('active'));
+    const target = document.getElementById(tabId);
+    if (target) target.classList.add('active');
+}
+
+const drawerValues = {
+    pennies: 0.01,
+    nickels: 0.05,
+    dimes: 0.10,
+    quarters: 0.25,
+    ones: 1,
+    fives: 5,
+    tens: 10,
+    twenties: 20,
+    fifties: 50,
+    hundreds: 100,
+};
+
+let employees = {{ (log_data.employees if log_data and log_data.employees else []) | tojson }};
+const existingDeductions = {{ ({'descs': log_data.deduction_descs, 'locations': log_data.deduction_locations, 'amounts': log_data.deduction_amounts} if log_data else {'descs': [], 'locations': [], 'amounts': []}) | tojson }};
+
+function changeSelection() {
+    const date = document.getElementById('dateSelector').value;
+    const locationId = document.getElementById('locationSelector')?.value || '';
+    const params = new URLSearchParams({ date });
+    if (locationId) {
+        params.set('location_id', locationId);
+    }
+    window.location.href = `{{ url_for('operations.operations_daily_log') }}?${params.toString()}`;
+}
+
+function asNumber(value) {
+    return Number.parseFloat(value || 0) || 0;
+}
+
+function clearEmployeeForm() {
+    ['emp_name','emp_cash','emp_cc_tips','emp_visa','emp_mastercard','emp_amex','emp_discover','emp_beer','emp_liquor','emp_wine','emp_food','emp_voids'].forEach((id) => {
+        document.getElementById(id).value = id === 'emp_name' ? '' : '0.00';
+    });
+    document.getElementById('emp_shift').value = 'Day';
+    document.getElementById('emp_area').value = 'Dining';
+}
+
+function addEmployeeEntry() {
+    const name = document.getElementById('emp_name').value.trim();
+    if (!name) {
+        window.alert('Please enter employee name.');
+        return;
+    }
+    employees.push({
+        name,
+        shift: document.getElementById('emp_shift').value,
+        area: document.getElementById('emp_area').value,
+        cash: asNumber(document.getElementById('emp_cash').value),
+        cc_tips: asNumber(document.getElementById('emp_cc_tips').value),
+        visa: asNumber(document.getElementById('emp_visa').value),
+        mastercard: asNumber(document.getElementById('emp_mastercard').value),
+        amex: asNumber(document.getElementById('emp_amex').value),
+        discover: asNumber(document.getElementById('emp_discover').value),
+        beer: asNumber(document.getElementById('emp_beer').value),
+        liquor: asNumber(document.getElementById('emp_liquor').value),
+        wine: asNumber(document.getElementById('emp_wine').value),
+        food: asNumber(document.getElementById('emp_food').value),
+        voids: asNumber(document.getElementById('emp_voids').value),
+    });
+    clearEmployeeForm();
+    renderEmployees();
+    calculateTotals();
+}
+
+function removeEmployee(index) {
+    employees.splice(index, 1);
+    renderEmployees();
+    calculateTotals();
+}
+
+function renderEmployees() {
+    const list = document.getElementById('employeeList');
+    const hiddenField = document.getElementById('employee_data');
+    hiddenField.value = JSON.stringify(employees);
+    document.getElementById('employeeCount').textContent = employees.length;
+
+    if (!employees.length) {
+        list.innerHTML = '<p class="text-muted mb-0">No employee entries added yet.</p>';
+        return;
+    }
+
+    list.innerHTML = employees.map((employee, index) => {
+        const credit = asNumber(employee.visa) + asNumber(employee.mastercard) + asNumber(employee.amex) + asNumber(employee.discover);
+        const sales = asNumber(employee.beer) + asNumber(employee.liquor) + asNumber(employee.wine) + asNumber(employee.food);
+        return `
+            <div class="employee-row">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <h6 class="mb-1">${employee.name}</h6>
+                        <div class="text-muted small">${employee.shift} shift · ${employee.area}</div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeEmployee(${index})">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+                <div class="row g-2 mt-2 small">
+                    <div class="col-md-4">Cash: <strong>$${asNumber(employee.cash).toFixed(2)}</strong></div>
+                    <div class="col-md-4">CC Tips: <strong>$${asNumber(employee.cc_tips).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Credit: <strong>$${credit.toFixed(2)}</strong></div>
+                    <div class="col-md-4">Beer: <strong>$${asNumber(employee.beer).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Liquor: <strong>$${asNumber(employee.liquor).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Wine: <strong>$${asNumber(employee.wine).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Food: <strong>$${asNumber(employee.food).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Voids: <strong>$${asNumber(employee.voids).toFixed(2)}</strong></div>
+                    <div class="col-md-4">Net Sales: <strong>$${sales.toFixed(2)}</strong></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function createDeductionRow(description = '', location = '', amount = '') {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'row g-2 deduction-row';
+    wrapper.innerHTML = `
+        <div class="col-md-5"><input type="text" class="form-control" name="deduction_desc" placeholder="Description" value="${description}"></div>
+        <div class="col-md-4"><input type="text" class="form-control" name="deduction_location" placeholder="Location" value="${location}"></div>
+        <div class="col-md-2"><input type="number" class="form-control deduction-amount" name="deduction_amount" step="0.01" value="${amount}"></div>
+        <div class="col-md-1"><button type="button" class="btn btn-outline-danger w-100"><i class="bi bi-x"></i></button></div>
+    `;
+    wrapper.querySelector('button').addEventListener('click', () => {
+        wrapper.remove();
+        calculateTotals();
+    });
+    wrapper.querySelector('.deduction-amount').addEventListener('input', calculateTotals);
+    return wrapper;
+}
+
+function addDeductionRow(description = '', location = '', amount = '') {
+    document.getElementById('deductionsContainer').appendChild(createDeductionRow(description, location, amount));
+}
+
+function calculateDrawerTotal() {
+    let total = 0;
+    document.querySelectorAll('.drawer-field').forEach((field) => {
+        total += asNumber(field.value) * drawerValues[field.dataset.field];
+    });
+    document.getElementById('drawer_total').value = total.toFixed(2);
+    document.getElementById('drawerTotalLabel').textContent = total.toFixed(2);
+}
+
+function calculateTotals() {
+    const totals = { cash: 0, cc_tips: 0, credit: 0, beer: 0, liquor: 0, wine: 0, food: 0 };
+    employees.forEach((employee) => {
+        totals.cash += asNumber(employee.cash);
+        totals.cc_tips += asNumber(employee.cc_tips);
+        totals.credit += asNumber(employee.visa) + asNumber(employee.mastercard) + asNumber(employee.amex) + asNumber(employee.discover);
+        totals.beer += asNumber(employee.beer);
+        totals.liquor += asNumber(employee.liquor);
+        totals.wine += asNumber(employee.wine);
+        totals.food += asNumber(employee.food);
+    });
+
+    const totalSales = totals.beer + totals.liquor + totals.wine + totals.food;
+    const deductions = Array.from(document.querySelectorAll('.deduction-amount')).reduce((sum, input) => sum + asNumber(input.value), 0);
+    const expectedDeposit = totals.cash - totals.cc_tips - deductions;
+
+    document.getElementById('total_cash').textContent = totals.cash.toFixed(2);
+    document.getElementById('total_cc_tips').textContent = totals.cc_tips.toFixed(2);
+    document.getElementById('total_credit').textContent = totals.credit.toFixed(2);
+    document.getElementById('total_beer').textContent = totals.beer.toFixed(2);
+    document.getElementById('total_liquor').textContent = totals.liquor.toFixed(2);
+    document.getElementById('total_wine').textContent = totals.wine.toFixed(2);
+    document.getElementById('total_food').textContent = totals.food.toFixed(2);
+    document.getElementById('total_sales').textContent = totalSales.toFixed(2);
+    document.getElementById('deposit_total_cash').textContent = totals.cash.toFixed(2);
+    document.getElementById('deposit_total_cc_tips').textContent = totals.cc_tips.toFixed(2);
+    document.getElementById('deposit_cash_deductions').textContent = deductions.toFixed(2);
+    document.getElementById('expected_deposit').textContent = expectedDeposit.toFixed(2);
+    document.getElementById('deposit_amount').value = expectedDeposit.toFixed(2);
+}
+
+document.querySelectorAll('.drawer-field').forEach((field) => {
+    field.addEventListener('input', () => {
+        calculateDrawerTotal();
+    });
+});
+
+if (existingDeductions.descs.length) {
+    existingDeductions.descs.forEach((description, index) => {
+        addDeductionRow(description, existingDeductions.locations[index] || '', existingDeductions.amounts[index] || '');
+    });
+} else {
+    addDeductionRow();
+}
+
+renderEmployees();
+calculateDrawerTotal();
+calculateTotals();
+</script>
+{% endblock %}

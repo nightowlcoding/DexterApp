@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline File Converter</title>
+  <style>
+    :root {
+      --bg: #eef3f8;
+      --panel: #ffffff;
+      --text: #16212f;
+      --accent: #0054a6;
+      --accent-hover: #003f7d;
+      --border: #c7d6e5;
+      --muted: #4e5f73;
+      --error-bg: #ffe4e6;
+      --error-border: #e11d48;
+      --error-text: #881337;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 20%, #d8ecff 0%, transparent 40%),
+        radial-gradient(circle at 85% 0%, #f6f1c7 0%, transparent 30%),
+        var(--bg);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: min(920px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 12px 34px rgba(10, 24, 41, 0.12);
+      animation: liftin 420ms ease-out;
+    }
+
+    @keyframes liftin {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    h1 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      font-size: clamp(1.8rem, 3.4vw, 2.3rem);
+      line-height: 1.2;
+    }
+
+    .lead {
+      margin-bottom: 20px;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    .note {
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      border-left: 4px solid #1d4ed8;
+      background: #f0f7ff;
+      font-size: 0.95rem;
+    }
+
+    .error {
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      border: 1px solid var(--error-border);
+      background: var(--error-bg);
+      color: var(--error-text);
+      border-radius: 8px;
+    }
+
+    .error-details {
+      margin-top: 10px;
+      margin-bottom: 0;
+      padding-left: 18px;
+      font-size: 0.93rem;
+    }
+
+    form {
+      display: grid;
+      gap: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 6px;
+      font-size: 0.94rem;
+    }
+
+    input[type="file"],
+    input[type="number"],
+    select {
+      border: 1px dashed var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 12px;
+      width: 100%;
+      font: inherit;
+      color: var(--text);
+    }
+
+    input[type="number"],
+    select {
+      border-style: solid;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #fdfefe;
+    }
+
+    .panel-title {
+      margin-top: 0;
+      margin-bottom: 10px;
+      font-size: 0.98rem;
+    }
+
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    button {
+      border: none;
+      background: var(--accent);
+      color: white;
+      border-radius: 10px;
+      padding: 12px 18px;
+      cursor: pointer;
+      font-weight: 700;
+      width: fit-content;
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .footer {
+      margin-top: 18px;
+      font-size: 0.9rem;
+      opacity: 0.8;
+    }
+
+    .preview-shell {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #f8fbff;
+    }
+
+    .preview-title {
+      margin: 0 0 10px 0;
+      font-size: 1rem;
+    }
+
+    .preview-box {
+      border: 1px solid #d3deea;
+      border-radius: 10px;
+      background: #ffffff;
+      min-height: 220px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    .preview-box img,
+    .preview-box canvas {
+      max-width: 100%;
+      max-height: 320px;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+
+    .preview-empty {
+      color: var(--muted);
+      font-size: 0.93rem;
+      text-align: center;
+      line-height: 1.5;
+      padding: 12px;
+    }
+
+    .preview-meta {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .mesh-toolbar {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .mesh-chip {
+      font-size: 0.82rem;
+      color: #294865;
+      background: #eaf3fd;
+      border: 1px solid #c7daef;
+      border-radius: 999px;
+      padding: 4px 9px;
+    }
+
+    .mesh-hint {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 780px) {
+      .card {
+        padding: 20px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Offline File Converter</h1>
+    <p class="lead">Convert files locally on your machine. Choose a mode, tune settings, and download a ZIP of outputs.</p>
+
+    <div class="note">
+      Modes: PNG to SVG, PNG to STL (height map), and SVG to STL (vector extrusion).
+    </div>
+
+    {% if error %}
+      <div class="error">
+        <div>{{ error }}</div>
+        {% if error_details and error_details|length > 0 %}
+          <ul class="error-details">
+            {% for detail in error_details %}
+              <li>{{ detail }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <form action="/convert" method="post" enctype="multipart/form-data">
+      <div class="grid">
+        <div>
+          <label for="mode_select">Conversion mode</label>
+          <select id="mode_select" name="mode">
+            <option value="png_to_svg" {% if mode == "png_to_svg" %}selected{% endif %}>PNG to SVG</option>
+            <option value="png_to_stl" {% if mode == "png_to_stl" %}selected{% endif %}>PNG to STL</option>
+            <option value="svg_to_stl" {% if mode == "svg_to_stl" %}selected{% endif %}>SVG to STL</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="file_input">Choose files</label>
+          <input id="file_input" type="file" name="files" accept=".png,image/png" required>
+        </div>
+      </div>
+
+      <div id="png_svg_panel" class="panel" style="display:none;">
+        <h3 class="panel-title">PNG to SVG Options</h3>
+        <div class="grid">
+          <div>
+            <label for="svg_method">Conversion method</label>
+            <select id="svg_method" name="svg_method">
+              <option value="embed" {% if svg_method == 'embed' %}selected{% endif %}>Embed (lossless, fast)</option>
+              <option value="trace" {% if svg_method == 'trace' %}selected{% endif %}>Vectorize (trace paths &amp; colors)</option>
+            </select>
+          </div>
+          <div id="svg_color_mode_wrap">
+            <label for="svg_color_mode">Color detection</label>
+            <select id="svg_color_mode" name="svg_color_mode">
+              <option value="color" {% if svg_color_mode == 'color' %}selected{% endif %}>Full color</option>
+              <option value="grayscale" {% if svg_color_mode == 'grayscale' %}selected{% endif %}>Grayscale</option>
+              <option value="bw" {% if svg_color_mode == 'bw' %}selected{% endif %}>Black &amp; white</option>
+            </select>
+          </div>
+          <div id="svg_num_colors_wrap">
+            <label for="svg_num_colors">Number of colors (2-16)</label>
+            <input id="svg_num_colors" type="number" name="svg_num_colors" min="2" max="16" step="1" value="{{ svg_num_colors }}">
+          </div>
+          <div id="svg_filter_speckle_wrap">
+            <label for="svg_filter_speckle">Filter speckles (px)</label>
+            <input id="svg_filter_speckle" type="number" name="svg_filter_speckle" min="1" max="64" step="1" value="{{ svg_filter_speckle }}">
+          </div>
+          <div id="svg_corner_threshold_wrap">
+            <label for="svg_corner_threshold">Corner sharpness (°)</label>
+            <input id="svg_corner_threshold" type="number" name="svg_corner_threshold" min="1" max="180" step="1" value="{{ svg_corner_threshold }}">
+          </div>
+          <div id="svg_length_threshold_wrap">
+            <label for="svg_length_threshold">Path smoothing</label>
+            <input id="svg_length_threshold" type="number" name="svg_length_threshold" min="0.5" max="30" step="0.5" value="{{ svg_length_threshold }}">
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:12px;">
+          <h3 class="panel-title">Image Cleanup</h3>
+          <div class="grid">
+            <div>
+              <label class="check" for="svg_bg_remove">
+                <input id="svg_bg_remove" type="checkbox" name="svg_bg_remove" {% if svg_bg_remove %}checked{% endif %}>
+                Auto remove background
+              </label>
+            </div>
+            <div>
+              <label for="svg_output_bg">Output background</label>
+              <select id="svg_output_bg" name="svg_output_bg">
+                <option value="transparent" {% if svg_output_bg == 'transparent' %}selected{% endif %}>Transparent</option>
+                <option value="white" {% if svg_output_bg == 'white' %}selected{% endif %}>White</option>
+              </select>
+            </div>
+            <div>
+              <label for="svg_bg_threshold">Background threshold (0-255)</label>
+              <input id="svg_bg_threshold" type="number" name="svg_bg_threshold" min="0" max="255" step="1" value="{{ svg_bg_threshold }}">
+            </div>
+            <div>
+              <label for="svg_cleanup_strength">Cleanup strength (0-100)</label>
+              <input id="svg_cleanup_strength" type="number" name="svg_cleanup_strength" min="0" max="100" step="1" value="{{ svg_cleanup_strength }}">
+            </div>
+            <div>
+              <label for="svg_sharpness">Sharpness (0.5-3.0)</label>
+              <input id="svg_sharpness" type="number" name="svg_sharpness" min="0.5" max="3.0" step="0.05" value="{{ svg_sharpness }}">
+            </div>
+            <div>
+              <label for="svg_contrast">Contrast (0.5-3.0)</label>
+              <input id="svg_contrast" type="number" name="svg_contrast" min="0.5" max="3.0" step="0.05" value="{{ svg_contrast }}">
+            </div>
+            <div>
+              <label for="svg_denoise">Denoise (0.0-3.0)</label>
+              <input id="svg_denoise" type="number" name="svg_denoise" min="0.0" max="3.0" step="0.5" value="{{ svg_denoise }}">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="png_stl_panel" class="panel" style="display:none;">
+        <h3 class="panel-title">PNG to STL Options</h3>
+        <div class="grid">
+          <div>
+            <label for="stl_width_mm">Model width (mm)</label>
+            <input id="stl_width_mm" type="number" name="stl_width_mm" min="10" max="500" step="1" value="{{ stl_width_mm }}">
+          </div>
+          <div>
+            <label for="stl_relief_mm">Relief height (mm)</label>
+            <input id="stl_relief_mm" type="number" name="stl_relief_mm" min="0.1" max="100" step="0.1" value="{{ stl_relief_mm }}">
+          </div>
+          <div>
+            <label for="stl_base_mm">Base height (mm)</label>
+            <input id="stl_base_mm" type="number" name="stl_base_mm" min="0.1" max="100" step="0.1" value="{{ stl_base_mm }}">
+          </div>
+          <div>
+            <label for="stl_smooth_passes">Smoothing passes</label>
+            <input id="stl_smooth_passes" type="number" name="stl_smooth_passes" min="0" max="10" step="1" value="{{ stl_smooth_passes }}">
+          </div>
+          <div>
+            <label for="stl_max_pixels">Mesh detail (pixels)</label>
+            <input id="stl_max_pixels" type="number" name="stl_max_pixels" min="64" max="1024" step="1" value="{{ stl_max_pixels }}">
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <label class="check" for="stl_invert">
+              <input id="stl_invert" type="checkbox" name="stl_invert" {% if stl_invert %}checked{% endif %}>
+              Invert image depth
+            </label>
+            <label class="check" for="stl_no_background" style="margin-top:8px;">
+              <input id="stl_no_background" type="checkbox" name="stl_no_background" {% if stl_no_background %}checked{% endif %}>
+              No background (cutout relief)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="thickness_wrap" style="display:none;">
+        <label for="extrusion_mm">STL thickness (mm)</label>
+        <input id="extrusion_mm" type="number" name="extrusion_mm" min="0.1" max="100" step="0.1" value="{{ extrusion_mm or 2.0 }}">
+      </div>
+
+      <button id="submit_btn" type="submit">Convert to SVG</button>
+    </form>
+
+    <section class="preview-shell">
+      <h3 class="preview-title">Live Preview</h3>
+      <div class="grid">
+        <div>
+          <label>Source preview</label>
+          <div class="preview-box" id="source_preview_box">
+            <div class="preview-empty" id="source_preview_empty">Choose a file to preview it here.</div>
+            <img id="source_preview_img" alt="Source preview" style="display:none;">
+          </div>
+          <div class="preview-meta" id="source_meta">No file selected.</div>
+        </div>
+
+        <div>
+          <label id="result_preview_label">Result preview</label>
+          <div class="preview-box" id="result_preview_box">
+            <div class="preview-empty" id="result_preview_empty">Result preview appears after selecting a file.</div>
+            <canvas id="height_canvas" width="520" height="320" style="display:none;"></canvas>
+            <canvas id="mesh_canvas" width="520" height="320" style="display:none;"></canvas>
+          </div>
+          <div class="mesh-toolbar" id="mesh_toolbar" style="display:none;">
+            <span class="mesh-chip" id="mesh_stats">Mesh: -</span>
+            <span class="mesh-hint">Drag to rotate, mouse wheel to zoom.</span>
+          </div>
+          <div class="preview-meta" id="result_meta">For PNG to STL, this shows a height-map style preview.</div>
+        </div>
+      </div>
+    </section>
+
+    <p class="footer">Runs at <code>http://127.0.0.1:5055</code> by default.</p>
+  </main>
+
+  <script>
+    const modeSelect = document.getElementById("mode_select");
+    const fileInput = document.getElementById("file_input");
+    const submitBtn = document.getElementById("submit_btn");
+    const thicknessWrap = document.getElementById("thickness_wrap");
+    const sourcePreviewImg = document.getElementById("source_preview_img");
+    const sourcePreviewEmpty = document.getElementById("source_preview_empty");
+    const sourceMeta = document.getElementById("source_meta");
+    const resultLabel = document.getElementById("result_preview_label");
+    const resultEmpty = document.getElementById("result_preview_empty");
+    const resultMeta = document.getElementById("result_meta");
+    const heightCanvas = document.getElementById("height_canvas");
+    const meshCanvas = document.getElementById("mesh_canvas");
+    const meshToolbar = document.getElementById("mesh_toolbar");
+    const meshStats = document.getElementById("mesh_stats");
+    const stlWidthInput = document.getElementById("stl_width_mm");
+    const stlReliefInput = document.getElementById("stl_relief_mm");
+    const stlBaseInput = document.getElementById("stl_base_mm");
+    const stlSmoothInput = document.getElementById("stl_smooth_passes");
+    const stlDetailInput = document.getElementById("stl_max_pixels");
+    const stlInvertInput = document.getElementById("stl_invert");
+    const stlNoBackgroundInput = document.getElementById("stl_no_background");
+    const extrusionInput = document.getElementById("extrusion_mm");
+    let sourceObjectUrl = null;
+    let meshModel = null;
+    let previewRequestId = 0;
+    const meshView = { yaw: -0.8, pitch: 0.9, zoom: 1.0, isDragging: false, lastX: 0, lastY: 0 };
+
+    const svgMethodSelect = document.getElementById("svg_method");
+    const svgColorModeSelect = document.getElementById("svg_color_mode");
+    const svgTraceFields = [
+      "svg_color_mode_wrap", "svg_num_colors_wrap",
+      "svg_filter_speckle_wrap", "svg_corner_threshold_wrap", "svg_length_threshold_wrap"
+    ].map(id => document.getElementById(id));
+    const svgNumColorsWrap = document.getElementById("svg_num_colors_wrap");
+
+    function syncSvgMethodUI() {
+      const isTrace = svgMethodSelect && svgMethodSelect.value === "trace";
+      svgTraceFields.forEach(el => { if (el) el.style.display = isTrace ? "" : "none"; });
+      if (isTrace && svgColorModeSelect) syncSvgColorModeUI();
+    }
+
+    function syncSvgColorModeUI() {
+      const mode = svgColorModeSelect ? svgColorModeSelect.value : "color";
+      if (svgNumColorsWrap) svgNumColorsWrap.style.display = mode === "color" ? "" : "none";
+    }
+
+    if (svgMethodSelect) svgMethodSelect.addEventListener("change", syncSvgMethodUI);
+    if (svgColorModeSelect) svgColorModeSelect.addEventListener("change", syncSvgColorModeUI);
+
+    function syncModeUI() {
+      const mode = modeSelect.value;
+      const pngStlPanel = document.getElementById("png_stl_panel");
+      const pngSvgPanel = document.getElementById("png_svg_panel");
+
+      if (mode === "svg_to_stl") {
+        fileInput.accept = ".svg,image/svg+xml";
+        submitBtn.textContent = "Convert to STL";
+        thicknessWrap.style.display = "block";
+        pngStlPanel.style.display = "none";
+        if (pngSvgPanel) pngSvgPanel.style.display = "none";
+        resultLabel.textContent = "Result preview (SVG extrusion mesh)";
+      } else if (mode === "png_to_stl") {
+        fileInput.accept = ".png,image/png";
+        submitBtn.textContent = "Convert to STL";
+        thicknessWrap.style.display = "none";
+        pngStlPanel.style.display = "block";
+        if (pngSvgPanel) pngSvgPanel.style.display = "none";
+        resultLabel.textContent = "Result preview (STL height map)";
+      } else {
+        fileInput.accept = ".png,image/png";
+        submitBtn.textContent = "Convert to SVG";
+        thicknessWrap.style.display = "none";
+        pngStlPanel.style.display = "none";
+        if (pngSvgPanel) pngSvgPanel.style.display = "block";
+        resultLabel.textContent = "Result preview";
+      }
+
+      syncSvgMethodUI();
+      renderPreview();
+    }
+
+    function clearSourcePreview() {
+      if (sourceObjectUrl) {
+        URL.revokeObjectURL(sourceObjectUrl);
+        sourceObjectUrl = null;
+      }
+      sourcePreviewImg.style.display = "none";
+      sourcePreviewImg.removeAttribute("src");
+      sourcePreviewEmpty.style.display = "block";
+      sourceMeta.textContent = "No file selected.";
+    }
+
+    function clearResultPreview(message) {
+      heightCanvas.style.display = "none";
+      meshCanvas.style.display = "none";
+      meshToolbar.style.display = "none";
+      resultEmpty.style.display = "block";
+      resultEmpty.textContent = message;
+    }
+
+    function setMeshModelFromPayload(payload) {
+      if (!payload || !Array.isArray(payload.vertices) || !Array.isArray(payload.triangles)) {
+        meshModel = null;
+        return false;
+      }
+
+      meshModel = {
+        vertices: payload.vertices.map((v) => ({ x: v[0], y: v[1], z: v[2] })),
+        triangles: payload.triangles
+      };
+      return meshModel.vertices.length > 0 && meshModel.triangles.length > 0;
+    }
+
+    function rotatePoint(p, yaw, pitch) {
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+
+      const x1 = p.x * cy - p.z * sy;
+      const z1 = p.x * sy + p.z * cy;
+      const y2 = p.y * cp - z1 * sp;
+      const z2 = p.y * sp + z1 * cp;
+      return { x: x1, y: y2, z: z2 };
+    }
+
+    function projectPoint(p, w, h, scale, zoom) {
+      const distance = 4.5;
+      const perspective = 1.0 / (distance - p.z);
+      return {
+        x: w / 2 + p.x * scale * zoom * perspective,
+        y: h / 2 - p.y * scale * zoom * perspective,
+        z: p.z
+      };
+    }
+
+    function renderMesh3D() {
+      if (!meshModel) {
+        return;
+      }
+
+      const ctx = meshCanvas.getContext("2d");
+      if (!ctx) {
+        return;
+      }
+
+      const w = meshCanvas.width;
+      const h = meshCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#f7fbff";
+      ctx.fillRect(0, 0, w, h);
+
+      const edge = Math.min(w, h) * 0.45;
+      const projected = meshModel.vertices.map((v) => {
+        const r = rotatePoint(v, meshView.yaw, meshView.pitch);
+        return projectPoint(r, w, h, edge, meshView.zoom);
+      });
+
+      const tris = meshModel.triangles.map((t) => {
+        const a = projected[t[0]];
+        const b = projected[t[1]];
+        const c = projected[t[2]];
+        return { a, b, c, z: (a.z + b.z + c.z) / 3 };
+      }).sort((m, n) => m.z - n.z);
+
+      for (const tri of tris) {
+        const ux = tri.b.x - tri.a.x;
+        const uy = tri.b.y - tri.a.y;
+        const vx = tri.c.x - tri.a.x;
+        const vy = tri.c.y - tri.a.y;
+        const area = ux * vy - uy * vx;
+        if (area >= 0) {
+          continue;
+        }
+
+        const shade = Math.max(70, Math.min(225, 155 + tri.z * 45));
+        ctx.beginPath();
+        ctx.moveTo(tri.a.x, tri.a.y);
+        ctx.lineTo(tri.b.x, tri.b.y);
+        ctx.lineTo(tri.c.x, tri.c.y);
+        ctx.closePath();
+        ctx.fillStyle = `rgb(${shade - 8}, ${shade}, ${shade + 20})`;
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgba(42, 73, 103, 0.30)";
+      ctx.lineWidth = 0.5;
+      for (const tri of tris) {
+        ctx.beginPath();
+        ctx.moveTo(tri.a.x, tri.a.y);
+        ctx.lineTo(tri.b.x, tri.b.y);
+        ctx.lineTo(tri.c.x, tri.c.y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
+    function buildMeshFromHeightField(zValues, w, h, base, relief) {
+      const vertices = [];
+      const triangles = [];
+
+      const maxSide = Math.max(w, h);
+      const xScale = 2.0 / maxSide;
+      const yScale = 2.0 / maxSide;
+      const zScale = 0.9 / Math.max(1, base + relief);
+
+      function idx(x, y) {
+        return y * w + x;
+      }
+
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const zv = zValues[idx(x, y)] * zScale;
+          vertices.push({
+            x: (x - (w / 2)) * xScale,
+            y: ((h / 2) - y) * yScale,
+            z: zv
+          });
+        }
+      }
+
+      for (let y = 0; y < h - 1; y += 1) {
+        for (let x = 0; x < w - 1; x += 1) {
+          const a = idx(x, y);
+          const b = idx(x + 1, y);
+          const c = idx(x, y + 1);
+          const d = idx(x + 1, y + 1);
+          triangles.push([a, b, d]);
+          triangles.push([a, d, c]);
+        }
+      }
+
+      return { vertices, triangles };
+    }
+
+    function loadImageFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          resolve({ img, objectUrl });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("Unable to read image preview."));
+        };
+        img.src = objectUrl;
+      });
+    }
+
+    function drawHeightPreview(img) {
+      const canvas = heightCanvas;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) {
+        clearResultPreview("Browser canvas preview is not available.");
+        return;
+      }
+
+      const detail = Math.max(64, Math.min(1024, Number(stlDetailInput.value) || 256));
+      const smoothPasses = Math.max(0, Math.min(10, Number(stlSmoothInput.value) || 0));
+      const invert = !!stlInvertInput.checked;
+      const noBackground = !!(stlNoBackgroundInput && stlNoBackgroundInput.checked);
+      const relief = Math.max(0.1, Number(stlReliefInput.value) || 5);
+      const base = noBackground ? 0 : Math.max(0.1, Number(stlBaseInput.value) || 2);
+
+      const scale = Math.min(1, detail / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(2, Math.floor(img.naturalWidth * scale));
+      const h = Math.max(2, Math.floor(img.naturalHeight * scale));
+
+      const offscreen = document.createElement("canvas");
+      offscreen.width = w;
+      offscreen.height = h;
+      const octx = offscreen.getContext("2d", { willReadFrequently: true });
+      if (!octx) {
+        clearResultPreview("Browser canvas preview is not available.");
+        return;
+      }
+
+      octx.drawImage(img, 0, 0, w, h);
+
+      for (let i = 0; i < smoothPasses; i += 1) {
+        octx.filter = "blur(0.8px)";
+        const tmp = octx.getImageData(0, 0, w, h);
+        octx.putImageData(tmp, 0, 0);
+      }
+      octx.filter = "none";
+
+      const source = octx.getImageData(0, 0, w, h);
+      const data = source.data;
+      const zValues = new Float32Array(w * h);
+
+      for (let i = 0; i < w * h; i += 1) {
+        const idx = i * 4;
+        const lum = (0.2126 * data[idx] + 0.7152 * data[idx + 1] + 0.0722 * data[idx + 2]) / 255;
+        zValues[i] = invert ? (1 - lum) : lum;
+      }
+
+      if (noBackground) {
+        const border = [];
+        for (let x = 0; x < w; x += 1) {
+          border.push(zValues[x]);
+          border.push(zValues[(h - 1) * w + x]);
+        }
+        for (let y = 0; y < h; y += 1) {
+          border.push(zValues[y * w]);
+          border.push(zValues[y * w + (w - 1)]);
+        }
+        border.sort((a, b) => a - b);
+        const bg = border[Math.floor(border.length / 2)] || 0;
+
+        for (let i = 0; i < zValues.length; i += 1) {
+          const signal = Math.max(0, zValues[i] - bg);
+          zValues[i] = signal < 0.01 ? 0 : (signal * relief);
+        }
+      } else {
+        for (let i = 0; i < zValues.length; i += 1) {
+          zValues[i] = zValues[i] * relief + base;
+        }
+      }
+
+      meshModel = buildMeshFromHeightField(zValues, w, h, base, relief);
+      meshCanvas.width = 520;
+      meshCanvas.height = 320;
+      meshCanvas.style.display = "block";
+      meshToolbar.style.display = "flex";
+      meshStats.textContent = `Mesh: ${w}x${h} grid, ${meshModel.triangles.length.toLocaleString()} tris`;
+      renderMesh3D();
+
+      canvas.width = 520;
+      canvas.height = 320;
+      ctx.fillStyle = "#f2f7ff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const viewScale = Math.min(canvas.width / w, canvas.height / h) * 0.85;
+      const drawW = Math.max(2, Math.floor(w * viewScale));
+      const drawH = Math.max(2, Math.floor(h * viewScale));
+      const ox = Math.floor((canvas.width - drawW) / 2);
+      const oy = Math.floor((canvas.height - drawH) / 2);
+
+      const preview = ctx.createImageData(drawW, drawH);
+      for (let y = 0; y < drawH; y += 1) {
+        for (let x = 0; x < drawW; x += 1) {
+          const sx = Math.min(w - 1, Math.floor((x / drawW) * w));
+          const sy = Math.min(h - 1, Math.floor((y / drawH) * h));
+          const idx = sy * w + sx;
+          const left = zValues[sy * w + Math.max(0, sx - 1)];
+          const right = zValues[sy * w + Math.min(w - 1, sx + 1)];
+          const up = zValues[Math.max(0, sy - 1) * w + sx];
+          const down = zValues[Math.min(h - 1, sy + 1) * w + sx];
+          const dx = right - left;
+          const dy = down - up;
+          const shade = Math.max(0, Math.min(255, 170 + zValues[idx] * 8 - dx * 50 - dy * 45));
+          const p = (y * drawW + x) * 4;
+          preview.data[p] = shade;
+          preview.data[p + 1] = shade;
+          preview.data[p + 2] = shade + 10;
+          preview.data[p + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(preview, ox, oy);
+      ctx.strokeStyle = "#8ca6c2";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox + 0.5, oy + 0.5, drawW - 1, drawH - 1);
+
+      resultEmpty.style.display = "none";
+      heightCanvas.style.display = "none";
+      const bgModeText = noBackground ? "cutout (no background)" : `base ${base.toFixed(1)}mm`;
+      resultMeta.textContent = `Preview mesh area: ${w} x ${h} samples, ${bgModeText}, relief ${relief.toFixed(1)}mm.`;
+    }
+
+    async function fetchSvgMeshPreview(file) {
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+      formData.append("extrusion_mm", String(Number(extrusionInput.value) || 2.0));
+
+      const response = await fetch("/preview-svg-stl", {
+        method: "POST",
+        body: formData
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (_err) {
+        payload = null;
+      }
+
+      if (!response.ok || !payload || !payload.ok) {
+        const message = payload && payload.error ? payload.error : "Failed to build SVG preview mesh.";
+        throw new Error(message);
+      }
+
+      return payload;
+    }
+
+    async function renderPreview() {
+      const file = fileInput.files && fileInput.files.length > 0 ? fileInput.files[0] : null;
+      const mode = modeSelect.value;
+
+      if (!file) {
+        clearSourcePreview();
+        clearResultPreview("Result preview appears after selecting a file.");
+        resultMeta.textContent = "For PNG to STL, this shows a height-map style preview.";
+        return;
+      }
+
+      clearSourcePreview();
+
+      try {
+        const loaded = await loadImageFromFile(file);
+        sourceObjectUrl = loaded.objectUrl;
+        sourcePreviewImg.src = sourceObjectUrl;
+        sourcePreviewImg.style.display = "block";
+        sourcePreviewEmpty.style.display = "none";
+        sourceMeta.textContent = `${file.name} | ${(file.size / 1024).toFixed(1)} KB | ${loaded.img.naturalWidth} x ${loaded.img.naturalHeight}px`;
+
+        if (mode === "png_to_stl") {
+          drawHeightPreview(loaded.img);
+          return;
+        }
+
+        if (mode === "svg_to_stl") {
+          clearResultPreview("Building SVG 3D preview...");
+          const requestId = ++previewRequestId;
+
+          try {
+            const payload = await fetchSvgMeshPreview(file);
+            if (requestId !== previewRequestId) {
+              return;
+            }
+
+            if (!setMeshModelFromPayload(payload.mesh)) {
+              throw new Error("Preview mesh payload was empty.");
+            }
+
+            meshCanvas.width = 520;
+            meshCanvas.height = 320;
+            meshCanvas.style.display = "block";
+            meshToolbar.style.display = "flex";
+            meshStats.textContent = `Mesh: ${payload.mesh.vertex_count.toLocaleString()} vertices, ${payload.mesh.triangle_count.toLocaleString()} tris`;
+            resultEmpty.style.display = "none";
+            renderMesh3D();
+            resultMeta.textContent = `SVG extrusion preview ready at ${payload.extrusion_mm.toFixed(1)}mm thickness.`;
+            return;
+          } catch (err) {
+            meshModel = null;
+            clearResultPreview(`SVG preview failed: ${err.message}`);
+            resultMeta.textContent = "Tip: convert text/strokes to paths in the SVG, then try again.";
+            return;
+          }
+        }
+
+        meshModel = null;
+        clearResultPreview(mode === "svg_to_stl" ? "SVG source loaded. STL extrusion will apply thickness at conversion." : "PNG source loaded. SVG output preserves image dimensions.");
+        resultMeta.textContent = mode === "svg_to_stl"
+          ? "Tip: if conversion fails, convert text/strokes in SVG to paths first."
+          : "PNG to SVG applies cleanup controls during conversion and then exports SVG.";
+      } catch (err) {
+        clearSourcePreview();
+        clearResultPreview("Unable to preview this file in browser.");
+        sourceMeta.textContent = `${file.name} could not be previewed.`;
+      }
+    }
+
+    modeSelect.addEventListener("change", syncModeUI);
+    meshCanvas.addEventListener("mousedown", (ev) => {
+      meshView.isDragging = true;
+      meshView.lastX = ev.clientX;
+      meshView.lastY = ev.clientY;
+    });
+    window.addEventListener("mouseup", () => {
+      meshView.isDragging = false;
+    });
+    window.addEventListener("mousemove", (ev) => {
+      if (!meshView.isDragging || !meshModel) {
+        return;
+      }
+      const dx = ev.clientX - meshView.lastX;
+      const dy = ev.clientY - meshView.lastY;
+      meshView.lastX = ev.clientX;
+      meshView.lastY = ev.clientY;
+      meshView.yaw += dx * 0.01;
+      meshView.pitch += dy * 0.01;
+      meshView.pitch = Math.max(-1.35, Math.min(1.35, meshView.pitch));
+      renderMesh3D();
+    });
+    meshCanvas.addEventListener("wheel", (ev) => {
+      if (!meshModel) {
+        return;
+      }
+      ev.preventDefault();
+      const nextZoom = meshView.zoom * (ev.deltaY > 0 ? 0.92 : 1.08);
+      meshView.zoom = Math.max(0.5, Math.min(2.8, nextZoom));
+      renderMesh3D();
+    }, { passive: false });
+    fileInput.addEventListener("change", renderPreview);
+    extrusionInput.addEventListener("input", () => {
+      if (modeSelect.value === "svg_to_stl") {
+        renderPreview();
+      }
+    });
+    extrusionInput.addEventListener("change", () => {
+      if (modeSelect.value === "svg_to_stl") {
+        renderPreview();
+      }
+    });
+    [stlWidthInput, stlReliefInput, stlBaseInput, stlSmoothInput, stlDetailInput, stlInvertInput, stlNoBackgroundInput].forEach((el) => {
+      if (!el) {
+        return;
+      }
+      el.addEventListener("input", () => {
+        if (modeSelect.value === "png_to_stl") {
+          renderPreview();
+        }
+      });
+      el.addEventListener("change", () => {
+        if (modeSelect.value === "png_to_stl") {
+          renderPreview();
+        }
+      });
+    });
+    syncModeUI();
+  </script>
+</body>
+</html>

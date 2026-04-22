@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Product Mix Database{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h1><i class="fas fa-tachometer-alt"></i> Dashboard</h1>
+        <p class="text-muted">Product mix tracking and management</p>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title text-muted">Product Categories</h5>
+                <h2 class="text-primary">{{ total_categories }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title text-muted">Date Range</h5>
+                <p class="mb-0"><small>{{ date_range }}</small></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title text-muted">Recent Imports</h5>
+                <h2 class="text-success">{{ import_history|length }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title text-muted">Quick Action</h5>
+                <a href="/upload" class="btn btn-sm btn-primary">
+                    <i class="fas fa-upload"></i> Upload
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import History -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-history"></i> Recent Imports</h5>
+            </div>
+            <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                {% if import_history %}
+                <table class="table table-sm table-hover">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Records</th>
+                            <th>Errors</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for import in import_history %}
+                        <tr>
+                            <td>
+                                <small>{{ import.import_date }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-success">{{ import.num_records_imported }}</span>
+                            </td>
+                            <td>
+                                {% if import.num_errors > 0 %}
+                                    <span class="badge bg-warning">{{ import.num_errors }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">0</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="text-muted mb-0">No imports yet. <a href="/upload">Upload data</a></p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Performers -->
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-star"></i> Top Products (by Revenue)</h5>
+            </div>
+            <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                {% if trending_products %}
+                <table class="table table-sm table-hover">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Revenue</th>
+                            <th>Qty</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in trending_products %}
+                        <tr>
+                            <td>
+                                <a href="/product/{{ product.product_id }}" title="View history">
+                                    <small>{{ product.product_name }}</small>
+                                </a>
+                            </td>
+                            <td>
+                                {% if product.total_revenue %}
+                                    <strong>${{ "%.2f"|format(product.total_revenue) }}</strong>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <small>{{ "%.0f"|format(product.total_qty) }}</small>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="text-muted mb-0">No data available yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Links -->
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-link"></i> Quick Links</h5>
+            </div>
+            <div class="card-body">
+                <a href="/upload" class="btn btn-outline-primary me-2">
+                    <i class="fas fa-cloud-upload-alt"></i> Bulk Upload
+                </a>
+                <a href="/trends" class="btn btn-outline-info me-2">
+                    <i class="fas fa-chart-line"></i> View Trends
+                </a>
+                <a href="/api/product-mix/import-history" class="btn btn-outline-secondary" target="_blank">
+                    <i class="fas fa-download"></i> Export History (JSON)
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

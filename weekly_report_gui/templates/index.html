@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weekly Report Gemini Prompt Builder</title>
+  <style>
+    :root {
+      --bg: #eef2eb;
+      --paper: #fcfbf7;
+      --ink: #16211d;
+      --muted: #55655d;
+      --line: #c4d0c8;
+      --accent: #155f3b;
+      --accent-strong: #0f4a2d;
+      --panel: #ffffff;
+      --warn-bg: #fff1da;
+      --warn-border: #d19a38;
+      --error-bg: #ffe5e0;
+      --error-border: #c9472c;
+      --shadow: 0 16px 40px rgba(20, 36, 28, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(94, 153, 98, 0.18), transparent 35%),
+        radial-gradient(circle at top right, rgba(195, 169, 112, 0.15), transparent 28%),
+        var(--bg);
+      padding: 28px;
+    }
+
+    .page {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: grid;
+      gap: 24px;
+    }
+
+    .hero,
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      padding: 28px 30px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: auto -5% -40px auto;
+      width: 320px;
+      height: 160px;
+      background: linear-gradient(135deg, rgba(21, 95, 59, 0.10), rgba(195, 169, 112, 0.10));
+      transform: rotate(-8deg);
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 3rem);
+      margin-bottom: 8px;
+    }
+
+    .lead {
+      max-width: 860px;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.6;
+      margin: 0;
+    }
+
+    .panel {
+      padding: 22px;
+    }
+
+    .panel-title {
+      font-size: 1.3rem;
+      margin-bottom: 14px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .field-stack {
+      display: grid;
+      gap: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      font: inherit;
+      padding: 12px 14px;
+    }
+
+    input[type="file"] {
+      padding: 10px;
+      background: #f7faf7;
+    }
+
+    textarea {
+      min-height: 108px;
+      resize: vertical;
+      line-height: 1.55;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    button,
+    .button-link {
+      border: none;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    button:hover,
+    .button-link:hover {
+      background: var(--accent-strong);
+    }
+
+    .button-link.secondary,
+    button.secondary {
+      background: #d9e3dc;
+      color: var(--ink);
+    }
+
+    .button-link.secondary:hover,
+    button.secondary:hover {
+      background: #c5d3ca;
+    }
+
+    .notice,
+    .error {
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .notice {
+      background: var(--warn-bg);
+      border-left: 4px solid var(--warn-border);
+    }
+
+    .error {
+      background: var(--error-bg);
+      border-left: 4px solid var(--error-border);
+    }
+
+    .result-layout {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: 1.15fr 0.85fr;
+    }
+
+    .status-list {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .status-pill {
+      background: #f4f8f4;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      font-size: 0.93rem;
+    }
+
+    .keypoint-grid,
+    .preview-grid,
+    .attachment-grid,
+    .payroll-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .keypoint-grid,
+    .payroll-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .preview-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .attachment-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: 16px;
+    }
+
+    .card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 10px;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    li {
+      margin-bottom: 8px;
+      line-height: 1.5;
+    }
+
+    .preview-grid img,
+    .row-preview img,
+    .full-preview img {
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      background: #fff;
+      display: block;
+    }
+
+    .row-preview,
+    .full-preview {
+      display: grid;
+      gap: 16px;
+    }
+
+    .draft-box {
+      width: 100%;
+      min-height: 600px;
+      font-family: "Courier New", monospace;
+      font-size: 0.92rem;
+      background: #fff;
+      white-space: pre-wrap;
+    }
+
+    .draft-box.compact {
+      min-height: 260px;
+    }
+
+    .prompt-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .copy-feedback {
+      display: none;
+      margin-left: 8px;
+      color: var(--accent-strong);
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 420px;
+      border: 1px solid var(--line);
+      background: #fff;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 0.86rem;
+    }
+
+    th,
+    td {
+      border: 1px solid #cfd7d1;
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    th {
+      background: #edf3ef;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 1120px) {
+      .result-layout,
+      .grid,
+      .keypoint-grid,
+      .preview-grid,
+      .attachment-grid,
+      .payroll-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <h1>Weekly Report Gemini Prompt Builder</h1>
+      <p class="lead">Upload the weekly net sales PDF and payroll CSV files, review the extracted key points, inspect the screenshots, and generate copy-ready Gemini power prompts for the weekly management email.</p>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">Weekly Inputs</h2>
+      {% if error_message %}
+      <div class="error">{{ error_message }}</div>
+      {% endif %}
+      <form action="{{ url_for('process') }}" method="post" enctype="multipart/form-data">
+        <div class="grid">
+          <div class="field-stack">
+            <div>
+              <label for="week_ending">Week Ending</label>
+              <input id="week_ending" type="date" name="week_ending" value="{{ form_values.week_ending_input or '' }}">
+            </div>
+            <div>
+              <label for="net_sales_pdf">Net Sales PDF</label>
+              <input id="net_sales_pdf" type="file" name="net_sales_pdf" accept=".pdf" required>
+            </div>
+            <div>
+              <label for="kingsville_payroll_csv">Kingsville Payroll CSV</label>
+              <input id="kingsville_payroll_csv" type="file" name="kingsville_payroll_csv" accept=".csv">
+            </div>
+            <div>
+              <label for="alice_payroll_csv">Alice Payroll CSV</label>
+              <input id="alice_payroll_csv" type="file" name="alice_payroll_csv" accept=".csv">
+            </div>
+            <div>
+              <label for="to_recipients">To</label>
+              <input id="to_recipients" name="to_recipients" value="{{ form_values.to_recipients }}" placeholder="name@example.com, second@example.com">
+            </div>
+            <div>
+              <label for="cc_recipients">CC</label>
+              <input id="cc_recipients" name="cc_recipients" value="{{ form_values.cc_recipients }}" placeholder="name@example.com">
+            </div>
+          </div>
+
+          <div class="field-stack">
+            <div>
+              <label for="kingsville_labor_link">Kingsville Labor Report Link</label>
+              <input id="kingsville_labor_link" name="kingsville_labor_link" value="{{ form_values.kingsville_labor_link }}">
+            </div>
+            <div>
+              <label for="alice_labor_link">Alice Labor Report Link</label>
+              <input id="alice_labor_link" name="alice_labor_link" value="{{ form_values.alice_labor_link }}">
+            </div>
+            <div>
+              <label for="us_food_note">US Foods Note</label>
+              <textarea id="us_food_note" name="us_food_note">{{ form_values.us_food_note }}</textarea>
+            </div>
+            <div>
+              <label for="special_pay_notes">Special Payroll Notes</label>
+              <textarea id="special_pay_notes" name="special_pay_notes">{{ form_values.special_pay_notes }}</textarea>
+            </div>
+            <div>
+              <label for="manual_context">Additional Notes For Prompt</label>
+              <textarea id="manual_context" name="manual_context">{{ form_values.manual_context }}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid" style="margin-top:16px;">
+          <div class="field-stack">
+            <div>
+              <label for="sender_name">Sender Name</label>
+              <input id="sender_name" name="sender_name" value="{{ form_values.sender_name }}">
+            </div>
+            <div>
+              <label for="sender_title">Sender Title</label>
+              <input id="sender_title" name="sender_title" value="{{ form_values.sender_title }}">
+            </div>
+          </div>
+          <div class="field-stack">
+            <div>
+              <label for="sender_email">Sender Email</label>
+              <input id="sender_email" name="sender_email" value="{{ form_values.sender_email }}">
+            </div>
+            <div>
+              <label for="sender_phone">Sender Phone</label>
+              <input id="sender_phone" name="sender_phone" value="{{ form_values.sender_phone }}">
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit">Build Gemini Power Prompts</button>
+        </div>
+      </form>
+    </section>
+
+    {% if result %}
+    <section class="panel">
+      <h2 class="panel-title">Review</h2>
+      <div class="result-layout">
+        <div>
+          <div class="status-list">
+            <div class="status-pill"><strong>AI:</strong> {{ result.ai_status }}</div>
+            <div class="status-pill"><strong>Gemini Prompt Pack:</strong> {{ result.prompt_status }}</div>
+          </div>
+
+          <div class="actions" style="margin-top:0; margin-bottom:20px;">
+            <button type="button" class="secondary" onclick="copyTextFromId('prompt-main', 'copy-feedback-top')">Copy Recommended Prompt</button>
+            <a class="button-link secondary" href="{{ result.zip_url }}">Download ZIP Bundle</a>
+            <span id="copy-feedback-top" class="copy-feedback">Copied</span>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;">
+            <h3>Email Subject</h3>
+            <div class="muted" style="margin-top:10px;">{{ result.subject }}</div>
+          </div>
+
+          <div class="card">
+            <h3>Gemini Power Prompts</h3>
+            <p class="muted" style="margin-top:10px;">Start with Prompt 1, then use Prompt 2 if you want Gemini to polish the final wording.</p>
+            <div class="prompt-grid" style="margin-top:16px;">
+              {% for prompt in result.power_prompts %}
+              <div class="card">
+                <h3>{{ prompt.title }}</h3>
+                <p class="muted" style="margin-top:10px;">{{ prompt.description }}</p>
+                <div class="actions" style="margin-top:10px; margin-bottom:10px;">
+                  <button type="button" class="secondary" onclick="copyTextFromId('prompt-{{ prompt.id }}', 'copy-feedback-{{ prompt.id }}')">Copy This Prompt</button>
+                  <span id="copy-feedback-{{ prompt.id }}" class="copy-feedback">Copied</span>
+                </div>
+                <textarea id="prompt-{{ prompt.id }}" class="draft-box compact">{{ prompt.text }}</textarea>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="margin-bottom:18px;">
+            <h3>AI Key Points</h3>
+            <div class="keypoint-grid">
+              <div>
+                <h3 style="margin-bottom:8px;">Kingsville</h3>
+                <ul>
+                  {% for bullet in result.keypoints.kingsville %}
+                  <li>{{ bullet }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+              <div>
+                <h3 style="margin-bottom:8px;">Alice</h3>
+                <ul>
+                  {% for bullet in result.keypoints.alice %}
+                  <li>{{ bullet }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </div>
+            <div style="margin-top:16px;">
+              <h3 style="margin-bottom:8px;">Combined</h3>
+              <ul>
+                {% for bullet in result.keypoints.combined %}
+                <li>{{ bullet }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Generated Assets</h3>
+            <div class="attachment-grid">
+              {% for attachment in result.attachment_links %}
+              <a class="button-link secondary" href="{{ attachment.url }}" target="_blank" rel="noreferrer">{{ attachment.label }}</a>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">PDF Screenshots</h2>
+      <div class="row-preview">
+        <div class="card">
+          <h3>Kingsville Dashboard Row</h3>
+          <img src="{{ result.row_images.kingsville }}" alt="Kingsville row preview">
+        </div>
+        <div class="card">
+          <h3>Alice Dashboard Row</h3>
+          <img src="{{ result.row_images.alice }}" alt="Alice row preview">
+        </div>
+      </div>
+      <div class="preview-grid" style="margin-top:18px;">
+        {% for key, image_url in result.preview_images.items() %}
+        <div class="card">
+          <h3>{{ key.replace('_', ' ').title() }}</h3>
+          <img src="{{ image_url }}" alt="{{ key }} screenshot">
+        </div>
+        {% endfor %}
+      </div>
+      <div class="full-preview" style="margin-top:18px;">
+        <div class="card">
+          <h3>Full Dashboard Page</h3>
+          <img src="{{ result.full_page_url }}" alt="Full dashboard screenshot">
+        </div>
+      </div>
+    </section>
+
+    {% if result.payroll_previews %}
+    <section class="panel">
+      <h2 class="panel-title">Payroll Output</h2>
+      <div class="payroll-grid">
+        {% for key, payroll in result.payroll_previews.items() %}
+        <div class="card">
+          <h3>{{ payroll.location_name }}</h3>
+          <p class="muted">{{ result.payroll_summaries[key] }}</p>
+          <div class="table-wrap">{{ payroll.preview_html|safe }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+    {% endif %}
+  </main>
+  <script>
+    async function copyTextFromId(elementId, feedbackId) {
+      const promptBox = document.getElementById(elementId);
+      const feedback = document.getElementById(feedbackId);
+      if (!promptBox || !feedback) {
+        return;
+      }
+
+      promptBox.select();
+      promptBox.setSelectionRange(0, promptBox.value.length);
+
+      try {
+        await navigator.clipboard.writeText(promptBox.value);
+      } catch (error) {
+        document.execCommand('copy');
+      }
+
+      feedback.style.display = 'inline';
+      window.setTimeout(() => {
+        feedback.style.display = 'none';
+      }, 1800);
+    }
+  </script>
+</body>
+</html>

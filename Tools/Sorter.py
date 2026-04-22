@@ -3,6 +3,7 @@
 # into corresponding folders
 import os
 import shutil
+import sys
 
 
 
@@ -73,15 +74,43 @@ def is_finished_project(file):
 
 
 
-# List of source directories to organize
-home_dir = os.path.expanduser("~")
-documents_dir = os.path.join(home_dir, "Documents")
+def first_existing(paths):
+    for p in paths:
+        if p and os.path.isdir(p):
+            return p
+    return paths[0]
 
-source_dirs = [
+
+home_dir = os.path.expanduser("~")
+onedrive_dir = os.environ.get("OneDrive", "")
+
+desktop_dir = first_existing([
+    os.path.join(onedrive_dir, "Desktop") if onedrive_dir else "",
+    os.path.join(home_dir, "OneDrive", "Desktop"),
     os.path.join(home_dir, "Desktop"),
+])
+
+downloads_dir = first_existing([
     os.path.join(home_dir, "Downloads"),
-    documents_dir
-]
+    os.path.join(onedrive_dir, "Downloads") if onedrive_dir else "",
+])
+
+documents_dir = first_existing([
+    os.path.join(onedrive_dir, "Documents") if onedrive_dir else "",
+    os.path.join(home_dir, "OneDrive", "Documents"),
+    os.path.join(home_dir, "Documents"),
+])
+
+# Optional extra source folder from CLI, e.g.:
+# python Tools/Sorter.py "C:\\some\\other\\folder"
+extra_source = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ""
+
+# Always organize Desktop, Downloads, and Documents.
+source_dirs = [desktop_dir, downloads_dir, documents_dir]
+
+# If a valid extra source is passed, include it too.
+if extra_source and os.path.isdir(extra_source) and extra_source not in source_dirs:
+    source_dirs.append(extra_source)
 
 # Ensure all destination folders exist
 destinations = [
@@ -102,6 +131,11 @@ destinations = [
 
 for folder in destinations:
     os.makedirs(folder, exist_ok=True)
+
+print("\nSorting sources:")
+for src in source_dirs:
+    print(f"- {src}")
+print(f"Destination root: {documents_dir}\n")
 
 def get_unique_dest(dest_folder, filename):
     name, ext = os.path.splitext(filename)

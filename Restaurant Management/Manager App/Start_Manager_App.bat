@@ -1,20 +1,34 @@
 @echo off
 REM Manager App Launcher
-REM This script activates the virtual environment and starts the Manager App
+REM This script uses the shared AIO-Python\venv and starts the Manager App
 
 echo =========================================
 echo   Manager App - Starting...
 echo =========================================
 echo.
 
-REM Navigate to the AIO Programs folder
-cd /d "C:\Users\arnol\OneDrive\Desktop\AIO Programs"
+cd /d "%~dp0"
+for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
+set "PYTHON_EXE=%ROOT_DIR%\venv\Scripts\python.exe"
 
-REM Activate virtual environment
-call ".venv\Scripts\activate.bat"
+if not exist "%PYTHON_EXE%" (
+    echo Shared venv not found. Creating at "%ROOT_DIR%\venv"...
+    py -3 -m venv "%ROOT_DIR%\venv" >nul 2>&1
+    if errorlevel 1 (
+        python -m venv "%ROOT_DIR%\venv" >nul 2>&1
+    )
+)
 
-REM Navigate to Manager App folder
-cd "AIO Python\Restaurant Management\Manager App"
+if not exist "%PYTHON_EXE%" (
+    echo ERROR: Could not find or create shared venv at "%ROOT_DIR%\venv".
+    pause
+    exit /b 1
+)
+
+"%PYTHON_EXE%" -m pip install --upgrade pip >nul
+if exist "%ROOT_DIR%\requirements.txt" (
+    "%PYTHON_EXE%" -m pip install -r "%ROOT_DIR%\requirements.txt"
+)
 
 REM Start the application
 echo Starting Flask server...
@@ -23,7 +37,7 @@ echo Once started, open your browser to: http://127.0.0.1:8000
 echo.
 echo Press Ctrl+C to stop the server
 echo.
-python manager_app.py
+"%PYTHON_EXE%" manager_app.py
 
 REM Keep window open if there's an error
 if errorlevel 1 (

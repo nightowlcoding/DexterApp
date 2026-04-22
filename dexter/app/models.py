@@ -47,6 +47,7 @@ class DailyLog(db.Model):
     notes = db.Column(db.Text)
     total_sales = db.Column(db.Float, default=0.0)
     deposit_amount = db.Column(db.Float, default=0.0)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     entries = db.relationship('LogEntry', backref='log', lazy=True, cascade="all, delete-orphan")
     drawer = db.relationship('CashDrawer', backref='log', uselist=False, cascade="all, delete-orphan")
 

@@ -4,6 +4,8 @@ from ..models import db, DailyLog, LogEntry, CashDrawer, Location, Employee
 from datetime import datetime
 import json
 
+RECENT_LOGS_LIMIT = 5
+
 operations = Blueprint('operations', __name__)
 
 def get_safe_location(location_id):
@@ -17,7 +19,13 @@ def dashboard():
     todays_sales = db.session.query(db.func.sum(DailyLog.total_sales))\
         .filter(DailyLog.company_id == current_user.company_id)\
         .filter(DailyLog.date == today).scalar() or 0.0
-    return render_template('dashboard.html', sales=todays_sales)
+    recent_logs = DailyLog.query\
+        .filter_by(company_id=current_user.company_id)\
+        .filter(DailyLog.updated_at.isnot(None))\
+        .order_by(DailyLog.updated_at.desc())\
+        .limit(RECENT_LOGS_LIMIT)\
+        .all()
+    return render_template('dashboard.html', sales=todays_sales, recent_logs=recent_logs)
 
 @operations.route('/daily-log', methods=['GET', 'POST'])
 @login_required
